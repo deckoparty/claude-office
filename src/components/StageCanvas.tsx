@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import type { FileEntry } from '../lib/bridge';
+import type { Surface } from '../lib/workStage';
 import type { Project } from '../types';
 import { BrowserView } from './BrowserView';
 import { StagePreview } from './StagePreview';
@@ -18,7 +19,7 @@ interface CanvasProps {
   browser: boolean;
   journal: ReactNode;
   pinned: boolean;
-  onPresented: (path: string) => void;
+  onPresented: (surface: Surface) => void;
 }
 
 /** Wait for decoded content, not just a filename. The old surface remains
@@ -38,7 +39,9 @@ export function StageCanvas({ project, files, busy, hidden, path, web, browser, 
 
   useLayoutEffect(() => { if (!path) reveal(); }, [path, reveal]);
   useLayoutEffect(() => {
-    onPresented(scene.front === browserKey || scene.front === journalKey ? '' : scene.front);
+    onPresented(scene.front === browserKey ? { kind: 'browser' }
+      : scene.front === journalKey ? { kind: 'journal' }
+      : { kind: 'file', path: scene.front });
   }, [scene.front, onPresented]);
   useEffect(() => {
     if (!scene.arriving) return;
@@ -48,6 +51,7 @@ export function StageCanvas({ project, files, busy, hidden, path, web, browser, 
   }, [scene]);
 
   const pending = scene.front !== target;
+  const vacant = pending && scene.front !== journalKey && !files.some(f => f.path === scene.front);
   // Keep DOM order stable: moving a parked iframe resets its browsing context
   // (including scroll) even when its React key is unchanged.
   const layers = [...new Set([scene.back, scene.front, target, web])].sort();
@@ -72,7 +76,7 @@ export function StageCanvas({ project, files, busy, hidden, path, web, browser, 
             </div>
           );
         })}
-        {pending && <Opening immediate={scene.front === browserKey} />}
+        {pending && <Opening immediate={vacant} />}
       </div>
     </>
   );

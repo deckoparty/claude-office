@@ -32,7 +32,7 @@
 .stage-title svg { flex: none; width: 13px; color: var(--dim); transform: rotate(90deg); }
 .stage-title[aria-expanded=true] svg { transform: rotate(-90deg); }
 .stage-kind { flex: none; }
-.stage-file { color: var(--dim); font-weight: 450; overflow: hidden; text-overflow: ellipsis; }
+.stage-file { color: var(--dim); font-weight: 450; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stage-status {
   display: flex;
   align-items: center;
@@ -86,7 +86,6 @@
   .stage-bar .stage-action { min-width: 36px; height: 38px; }
 }
 @container work-stage (width < 320px) {
-  .stage-file { display: none; }
   .stage-status { padding-inline: 0; }
   .stage-bar button { gap: 3px; padding-inline: 5px; }
 }
@@ -127,7 +126,6 @@
 .stage-bar .stage-pin[aria-pressed=true] svg { flex: none; }
 @container work-stage (width < 420px) {
   .stage-bar .stage-pin[aria-pressed=true] span { display: none; }
-  .stage-bar .stage-file { display: inline; min-width: 0; }
 }
 
 /* An observed navigation, not fictitious pointer movement or load progress. */

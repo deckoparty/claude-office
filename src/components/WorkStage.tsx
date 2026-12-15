@@ -114,6 +114,13 @@ function Sources({ files, current, failed, select }: {
   );
 }
 
+// A file can take time to decode. Keep the caption, source selection and pin
+// attached to the frame on screen. Native views and deleted files never linger.
+export function displayedSurface(target: Surface, presented: Surface, files: FileEntry[]): Surface {
+  if (target.kind === 'browser' || presented.kind === 'browser') return target;
+  return resolveStage(target, presented, files);
+}
+
 interface Props {
   project: Project;
   busy: boolean;
@@ -142,13 +149,13 @@ export function WorkStage({ project, busy, hidden, journal }: Props) {
   useEffect(() => { if (pin && pin !== current) setPin(null); }, [pin, current]);
 
   const path = current.kind === 'file' ? current.path : '';
-  const kind = current.kind === 'file' ? previewKind(path) : current.kind;
-  const [shown, setShown] = useState({ project: '', path: '' });
-  const onPresented = useCallback((path: string) => setShown(prev =>
-    prev.project === project.dir && prev.path === path ? prev : { project: project.dir, path }
-  ), [project.dir]);
-  const displayedPath = kind !== 'browser' && shown.project === project.dir ? shown.path : '';
-  const displayedKind = kind === 'browser' ? 'browser' : displayedPath ? previewKind(displayedPath) : 'journal';
+  const [shown, setShown] = useState<{ project: string; surface: Surface }>();
+  const onPresented = useCallback((surface: Surface) => {
+    setShown({ project: project.dir, surface });
+  }, [project.dir]);
+  const displayed = displayedSurface(current, shown?.project === project.dir ? shown.surface : { kind: 'journal' }, files);
+  const displayedPath = displayed.kind === 'file' ? displayed.path : '';
+  const displayedKind = displayed.kind === 'file' ? previewKind(displayed.path) : displayed.kind;
   const status = pin ? '화면 고정' : busy ? '작업 따라가는 중'
     : project.activity.at(-1)?.kind === 'error' ? '중단됨' : '';
   const resume = pin ? '작업 따라가기' : '이 화면 고정';
@@ -166,10 +173,10 @@ export function WorkStage({ project, busy, hidden, journal }: Props) {
         <span className="stage-status" role="status" aria-atomic="true" data-following={busy && !pin}>
           {busy && !pin && <i />}{status}
         </span>
-        {kind !== 'journal' && <button className="stage-action" title="작업 기록" aria-label="작업 기록"
+        {displayedKind !== 'journal' && <button className="stage-action" title="작업 기록" aria-label="작업 기록"
           onClick={() => setPin({ kind: 'journal' })}><ListIcon /></button>}
         <button className="stage-action stage-pin" title={resume} aria-label={resume} aria-pressed={!!pin}
-          onClick={() => setPin(pin ? null : current)}>
+          onClick={() => setPin(pin ? null : displayed)}>
           {pin ? <>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
               strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -184,12 +191,12 @@ export function WorkStage({ project, busy, hidden, journal }: Props) {
         </button>
         {menu && !hidden && (
           <Popover anchor={menu} onClose={closeMenu}>
-            <Sources files={files} current={current} failed={failed} select={s => { setPin(s); closeMenu(); }} />
+            <Sources files={files} current={displayed} failed={failed} select={s => { setPin(s); closeMenu(); }} />
           </Popover>
         )}
       </header>
       <StageCanvas key={project.dir} project={project} files={files} busy={busy} hidden={hidden}
-        path={path} web={web} browser={kind === 'browser'} journal={journal} pinned={!!pin} onPresented={onPresented} />
+        path={path} web={web} browser={current.kind === 'browser'} journal={journal} pinned={!!pin} onPresented={onPresented} />
     </section>
   );
 }
