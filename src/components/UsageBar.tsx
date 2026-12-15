@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { inTauri } from '../lib/bridge';
 import { useStore } from '../store';
 import { providerName } from '../lib/settings';
 
@@ -33,7 +34,7 @@ export function UsageBar() {
     <footer className={`usagebar ${busy.length ? 'busy' : ''}`} role="status" aria-live="polite">
       <div className="ub-state">
         <i className="ub-dot" />
-        {busy.length ? <b>작업 중 · {busy.map((p) => p.name).join(', ')}</b> : <span>{me && !me.installed ? `${name} 없음` : `${name} 대기 중`}</span>}
+        {busy.length ? <b>작업 중 · {busy.map((p) => p.name).join(', ')}</b> : <span>{!inTauri ? '브라우저 미리보기' : me && !me.installed ? `${name} 없음` : `${name} 대기 중`}</span>}
       </div>
       <div className="ub-limits">
         {limits.length === 0 && <span className="ub-dim">{settings.provider === 'claude' ? '한도 정보는 첫 실행 뒤에 표시됩니다' : `${name} 는 한도를 표시하지 않습니다`}</span>}

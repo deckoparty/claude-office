@@ -9,6 +9,7 @@ export function EditableText({ value, onSave, as: Tag = 'span', className = '' }
     return (
       <input
         className={`inlineedit ${className}`}
+        aria-label="이름 바꾸기"
         autoFocus
         defaultValue={value}
         onFocus={(e) => e.currentTarget.select()}
@@ -20,5 +21,7 @@ export function EditableText({ value, onSave, as: Tag = 'span', className = '' }
       />
     );
   }
-  return <Tag className={`editable ${className}`} title="클릭해서 이름 바꾸기" onClick={() => setEditing(true)}>{value}</Tag>;
+  return <Tag className={`editable ${className}`} title="클릭해서 이름 바꾸기" tabIndex={0}
+    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); setEditing(true); } }}
+    onClick={() => setEditing(true)}>{value}</Tag>;
 }

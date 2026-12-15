@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { inTauri } from '../lib/bridge';
 import { BackIcon, GearIcon, IconButton } from './Icons';
 
@@ -9,7 +9,7 @@ async function currentWindow() {
 }
 
 /** 창 제목 줄: 기본 윈도우 틀을 없애고 직접 그린다. 빈 곳을 잡고 끌면 창이 움직이고, 더블클릭하면 최대화된다. */
-export function TitleBar({ title, onBack, onSettings }: { title?: string; onBack?: () => void; onSettings: () => void }) {
+export function TitleBar({ title, navigation, onBack, onSettings }: { title?: ReactNode; navigation?: ReactNode; onBack?: () => void; onSettings: () => void }) {
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -31,9 +31,9 @@ export function TitleBar({ title, onBack, onSettings }: { title?: string; onBack
   return (
     <header className="titlebar" data-tauri-drag-region>
       <div className="tb-left" data-tauri-drag-region>
-        {onBack
-          ? <IconButton label="처음 화면으로" onClick={onBack}><BackIcon /></IconButton>
-          : <b className="tb-brand" data-tauri-drag-region>Claude Office</b>}
+        {onBack && <IconButton label="처음 화면으로" onClick={onBack}><BackIcon /></IconButton>}
+        <b className="tb-brand" data-tauri-drag-region>Claude Office</b>
+        {navigation}
       </div>
       <div className="tb-title" data-tauri-drag-region>{title}</div>
       <div className="tb-right" data-tauri-drag-region>

@@ -4,7 +4,7 @@ import { chatOf, useStore } from '../store';
 import type { Project } from '../types';
 import { providerName } from '../lib/settings';
 import { saveAttachment } from '../lib/bridge';
-import { IconButton, ListIcon, PlusIcon, TrashIcon } from './Icons';
+import { ChevronIcon, IconButton, ListIcon, PlusIcon, TrashIcon } from './Icons';
 import { Composer, type Attachment } from './Composer';
 import { Popover } from './Popover';
 
@@ -42,12 +42,18 @@ function ChatList({ project, anchor, close }: { project: Project; anchor: HTMLEl
   );
 }
 
-export function Chat({ project }: { project: Project }) {
-  // A file save can outlive the active session. Never clear the next session's draft.
-  return <Conversation key={project.id} project={project} />;
+interface ChatProps {
+  project: Project;
+  expanded?: boolean;
+  onExpand?: () => void;
 }
 
-function Conversation({ project }: { project: Project }) {
+export function Chat(props: ChatProps) {
+  // A file save can outlive the active session. Never clear the next session's draft.
+  return <Conversation key={props.project.id} {...props} />;
+}
+
+function Conversation({ project, expanded, onExpand }: ChatProps) {
   const { send, stop, running, agents, settings, newChat } = useStore();
   const [text, setText] = useState('');
   const [list, setList] = useState(false);
@@ -118,7 +124,11 @@ function Conversation({ project }: { project: Project }) {
       onDrop={(e) => { e.preventDefault(); setOver(false); add([...e.dataTransfer.files]); }}
     >
       <header className="panehead">
-        <b>대화</b>
+        {onExpand ? (
+          <button className="expand-chat" aria-expanded={expanded} aria-controls="transcript" onClick={onExpand}>
+            <ChevronIcon />{expanded ? '작업 화면으로' : '대화 보기'}
+          </button>
+        ) : <b>대화</b>}
         <span className="panetools">
           <span ref={listBtn} className="anchor">
             <IconButton label={`대화 목록 (${count})`} onClick={() => { if (!sending) setList((v) => !v); }}><ListIcon /></IconButton>
@@ -127,7 +137,7 @@ function Conversation({ project }: { project: Project }) {
         </span>
       </header>
       {list && listBtn.current && <ChatList project={project} anchor={listBtn.current} close={() => setList(false)} />}
-      <div className="msgs" ref={viewport} onScroll={({ currentTarget: el }) => {
+      <div id="transcript" className="msgs" ref={viewport} onScroll={({ currentTarget: el }) => {
         following.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
         setAway(!following.current);
       }}>

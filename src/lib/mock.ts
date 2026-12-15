@@ -8,6 +8,10 @@ export async function mockChat(req: ChatRequest): Promise<void> {
       req.signal?.addEventListener('abort', () => (clearTimeout(t), rej(new Error('사용자가 작업을 중지했습니다.'))), { once: true });
     });
   req.onSession?.('mock-session');
+  if (import.meta.env.DEV && req.prompt.includes('작업 화면 데모')) {
+    const { runDemo } = await import('./workDemo');
+    return runDemo(req, wait);
+  }
   if (/코드 예시|마크다운 예시/.test(req.prompt)) {
     await wait(300);
     req.onText?.(['## 완료한 작업 세기', '', '작업 목록에서 `done`이 참인 항목만 셉니다.', '',
@@ -45,13 +49,28 @@ export async function mockChat(req: ChatRequest): Promise<void> {
     '[[NEXT: 설계로 넘어가줘 | 기획을 더 다듬어줘]]',
   ].join('\n'));
 }
-export const mockFiles = async (): Promise<FileEntry[]> => [
-  { path: 'docs', is_dir: true, size: 0, modified: 100 },
-  { path: 'docs/01-PLAN.md', is_dir: false, size: 600, modified: 100 },
-  { path: 'docs/02-DESIGN.md', is_dir: false, size: 800, modified: 100 },
-  { path: 'output', is_dir: true, size: 0, modified: 300 },
-  { path: 'output/velog-post.md', is_dir: false, size: 900, modified: 300 },
-  { path: 'output/live.png', is_dir: false, size: 4000, modified: 500 },
-];
-export const mockRead = async (p: string) =>
-  p.startsWith('output/') ? '# 자동 작성한 글\n\n게시: https://velog.io/@me/example-post\n\n오늘 정리한 내용입니다.\n\n- 첫째 항목\n- 둘째 항목' : `# ${p}\n\n(미리보기 모의 내용)`;
+async function demoFiles(project: string) {
+  if (import.meta.env.DEV) return (await import('./workDemo')).sessions.get(project);
+}
+export const mockFiles = async (project = ''): Promise<FileEntry[]> => {
+  const demo = await demoFiles(project);
+  if (demo) return Array.from(demo, ([path, file]) => ({ path, modified: file.modified, size: file.text.length, is_dir: false }));
+  return [
+    { path: 'docs', is_dir: true, size: 0, modified: 100 },
+    { path: 'docs/01-PLAN.md', is_dir: false, size: 600, modified: 100 },
+    { path: 'docs/02-DESIGN.md', is_dir: false, size: 800, modified: 100 },
+    { path: 'output', is_dir: true, size: 0, modified: 300 },
+    { path: 'output/velog-post.md', is_dir: false, size: 900, modified: 300 },
+    { path: 'output/live.png', is_dir: false, size: 4000, modified: 500 },
+  ];
+};
+export async function mockRead(p: string, project = '') {
+  const demo = await demoFiles(project);
+  if (demo?.has(p)) return demo.get(p)!.text;
+  return p.startsWith('output/') ? '# 자동 작성한 글\n\n게시: https://velog.io/@me/example-post\n\n오늘 정리한 내용입니다.\n\n- 첫째 항목\n- 둘째 항목' : `# ${p}\n\n(미리보기 모의 내용)`;
+}
+export async function mockDataUrl(p: string, project = '') {
+  const demo = await demoFiles(project);
+  const svg = demo?.get(p)?.text ?? '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#e8e6dc"/><text x="160" y="95" text-anchor="middle" fill="#6b6a64" font-size="14">미리보기 그림</text></svg>';
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+}

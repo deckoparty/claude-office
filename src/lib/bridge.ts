@@ -75,11 +75,11 @@ export async function ensureProjectDir(project: string): Promise<void> {
   if (inTauri) await call('ensure_project_dir', { project });
 }
 export async function listFiles(project: string): Promise<FileEntry[]> {
-  if (!inTauri) return (await import('./mock')).mockFiles();
+  if (!inTauri) return (await import('./mock')).mockFiles(project);
   return call('list_files', { project });
 }
 export async function readText(project: string, path: string): Promise<string> {
-  if (!inTauri) return (await import('./mock')).mockRead(path);
+  if (!inTauri) return (await import('./mock')).mockRead(path, project);
   return call('read_text', { project, path });
 }
 /** 기존 프로젝트 폴더 고르기. 취소하면 null. */
@@ -98,7 +98,7 @@ export async function saveAttachment(project: string, file: File): Promise<strin
   return call('save_attachment', { project, name: file.name, data: btoa(bin) });
 }
 export async function readDataUrl(project: string, path: string): Promise<string> {
-  if (!inTauri) return 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#e8e6dc"/><text x="160" y="95" text-anchor="middle" fill="#6b6a64" font-size="14">미리보기 그림</text></svg>');
+  if (!inTauri) return (await import('./mock')).mockDataUrl(path, project);
   return call('read_data_url', { project, path });
 }
 export async function openUrl(url: string): Promise<void> {
