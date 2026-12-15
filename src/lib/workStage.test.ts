@@ -64,6 +64,18 @@ describe('중앙 작업 화면', () => {
     expect(follow([...edits, edit(13, 'presentation.pptx')], files, dev)).toEqual({ kind: 'file', path: 'presentation.pptx' });
   });
 
+  it('같은 세션의 개발 서버는 다음 웹 수정까지 유지하지만 다른 작업으로 넘어가면 비운다', () => {
+    const dev = navigationAt('http://127.0.0.1:5173', 8500);
+    const entries = [entry('src/view.tsx'), entry('index.html'), entry('report.pptx'), entry('server/api.ts')];
+    expect(follow([], entries, dev)).toEqual({ kind: 'journal' });
+    expect(follow([edit(12, 'src/view.tsx')], entries, dev)).toEqual({ kind: 'browser' });
+    expect(follow([edit(12, 'src/view.tsx')], entries, null)).toEqual({ kind: 'file', path: 'src/view.tsx' });
+    expect(follow([edit(12, 'index.html')], [entry('index.html', 13)], dev)).toEqual({ kind: 'browser' });
+    expect(follow([edit(12, 'server/api.ts')], entries, dev)).toEqual({ kind: 'file', path: 'server/api.ts' });
+    expect(follow([edit(12, 'report.pptx')], entries, dev)).toEqual({ kind: 'file', path: 'report.pptx' });
+    expect(follow([edit(12, 'index.html')], [...entries, entry('output/photo.png', 13)], dev)).toEqual({ kind: 'file', path: 'output/photo.png' });
+  });
+
   it('스크립트로 생성한 그림과 발표 자료는 해당 요청 시간 안에서 최신 것만 보여 준다', () => {
     const files = [entry('build.py'), entry('output/img.png', 12), entry('output/final.pptx', 14), entry('output/later.png', 24)];
     const run = [edit(11, 'build.py'), event(11.5, { tool: 'Bash', detail: 'python build.py' })];

@@ -41,31 +41,38 @@ function useStageFiles(project: Project, busy: boolean, inspecting: boolean) {
 
 /** The native WebView is shared. Existing pages are not activity in a newly
  * opened session. Never follow ambiguous navigation from concurrent sessions. */
-function useNavigation(busy: boolean) {
-  const exclusive = useStore(s => s.running.length === 1);
+function useNavigation(projectId: string, busy: boolean) {
+  const shared = useStore(s => s.running.some(id => id !== projectId));
+  const last = useRef<string | undefined>(undefined);
   const [page, setPage] = useState<Navigation | null>(null);
   useEffect(() => {
-    if (!inTauri || !busy || !exclusive) return;
-    let last: string | undefined;
+    if (!inTauri) return;
+    if (shared) {
+      // Require a fresh observed navigation after another session uses the app.
+      last.current = undefined;
+      setPage(null);
+      return;
+    }
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     async function observe() {
       try {
         const next = await browserUrl();
         if (stopped) return;
-        if (last !== undefined && next !== last) setPage(navigationAt(next, Date.now()));
-        last = next;
+        if (last.current !== undefined && next !== last.current) setPage(navigationAt(next, Date.now()));
+        last.current = next;
       } catch { /* Retry when the native view becomes available. */ }
-      if (!stopped) timer = setTimeout(observe, 850);
+      if (!stopped && busy) timer = setTimeout(observe, 850);
     }
+    // Sample once on mount and once at completion so a short run is observable.
     void observe();
     return () => { stopped = true; clearTimeout(timer); };
-  }, [busy, exclusive]);
-  return busy && !exclusive ? null : page;
+  }, [busy, shared]);
+  return shared ? null : page;
 }
 
 function Sources({ files, current, failed, select }: {
-  files: FileEntry[]; current: Surface; failed: boolean; select: (s: Surface | null) => void;
+  files: FileEntry[]; current: Surface; failed: boolean; select: (s: Surface) => void;
 }) {
   const [query, setQuery] = useState('');
   const visible = files.filter(f => f.path.toLowerCase().includes(query.trim().toLowerCase()));
@@ -74,10 +81,11 @@ function Sources({ files, current, failed, select }: {
       <input type="search" autoFocus aria-label="파일 검색" placeholder="파일 검색" value={query}
         onChange={e => setQuery(e.target.value)}
         onKeyDown={e => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing && query.trim() && visible[0]) select({ kind: 'file', path: visible[0].path });
+          if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          if (query.trim() && visible[0]) select({ kind: 'file', path: visible[0].path });
         }} />
       {!query && <>
-        <button onClick={() => select(null)}>작업 따라가기</button>
         <button aria-current={current.kind === 'journal'} onClick={() => select({ kind: 'journal' })}>작업 기록</button>
         {inTauri && <button aria-current={current.kind === 'browser'} onClick={() => select({ kind: 'browser' })}>브라우저</button>}
       </>}
@@ -107,7 +115,7 @@ export function WorkStage({ project, busy, hidden, journal }: Props) {
   const [menu, setMenu] = useState<HTMLButtonElement | null>(null);
   const [pin, setPin] = useState<Surface | null>(null);
   const { files, failed } = useStageFiles(project, busy, !!menu);
-  const navigation = useNavigation(busy);
+  const navigation = useNavigation(project.id, busy);
   const focus = useStore(s => s.browserFocus);
   const previousFocus = useRef(focus);
   useEffect(() => {

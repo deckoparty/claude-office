@@ -67,7 +67,6 @@ export function followStage(project: Session, files: FileEntry[], page: Navigati
   if (!request.length || request.at(-1)?.kind === 'error') return journal;
   const start = Date.parse(request[0].at);
   const end = request.at(-1)?.kind === 'done' ? Date.parse(request.at(-1)!.at) : Infinity;
-  const navigation = page && page.at >= start ? page : null;
   const paths = new Map(files.filter(f => autoFile(f.path)).map(f => [f.path.toLowerCase(), f.path]));
   const edits = request.flatMap(event => {
     const path = editPath(event, project.dir, paths);
@@ -84,8 +83,11 @@ export function followStage(project: Session, files: FileEntry[], page: Navigati
       f.modified >= Math.floor(start / 1000) && f.modified <= Math.floor(end / 1000);
   });
   const generatedAt = generated ? generated.modified * 1000 : -Infinity;
-  if (navigation && (navigation.at >= Math.max(edited?.at ?? -Infinity, generatedAt) ||
-      (navigation.local && edited && webSource.test(edited.path) && generatedAt <= edited.at))) return browser;
+  // A same-session dev server commonly stays on one URL across requests.
+  // Retain it for frontend edits only, never for an unrelated new request.
+  const liveWeb = page?.local && edited && webSource.test(edited.path)
+    && !/(?:^|\/)(?:scripts|server|tests?)\//i.test(edited.path) && (generatedAt <= edited.at || generated?.path === edited.path);
+  if (liveWeb || (page && page.at >= Math.max(start, edited?.at ?? -Infinity, generatedAt))) return browser;
   if (generated && (!edited || generatedAt > edited.at)) return file(generated.path);
   if (edited) {
     const previous = edits.findLast(e => previewKind(e.path) === 'web')?.path;
