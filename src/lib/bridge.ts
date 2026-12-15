@@ -63,8 +63,10 @@ export async function agentStatus(provider: Provider): Promise<AgentStatus> {
 }
 export async function loadData(): Promise<unknown> {
   const raw = inTauri ? await call<string | null>('load_state') : localStorage.getItem(LS_KEY);
-  if (!raw) return null;
-  return JSON.parse(raw) as unknown; // 형식 확인과 변환은 store 의 migrate 가 한다
+  if (raw === null) return null; // 파일 또는 저장 키가 실제로 없는 경우만 처음 실행이다.
+  const saved: unknown = JSON.parse(raw);
+  if (saved === null) throw new Error('저장된 세션 형식을 읽을 수 없습니다.');
+  return saved; // 형식 확인과 변환은 store 의 migrate 가 한다
 }
 export async function saveData(data: OfficeData): Promise<void> {
   const raw = JSON.stringify(data);

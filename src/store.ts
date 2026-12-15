@@ -82,6 +82,10 @@ const emptyData = (): OfficeData => ({
 export function migrate(raw: unknown): OfficeData | null {
   const d = raw as { version?: number; projects?: any[]; sections?: Section[]; today?: string[]; usage?: OfficeData['usage'] } | null;
   if (!d || (d.version !== 2 && d.version !== 3)) return null;
+  // 깨진 문서를 첫 실행 데이터로 바꾸지 않는다. v2의 선택 필드는 그대로 허용한다.
+  if (!Array.isArray(d.projects) || d.projects.some(p => !p || typeof p.id !== 'string')) return null;
+  if (d.sections !== undefined && (!Array.isArray(d.sections) || d.sections.some(s => !s || typeof s.id !== 'string' || typeof s.name !== 'string'))) return null;
+  if (d.today !== undefined && (!Array.isArray(d.today) || d.today.some(id => typeof id !== 'string'))) return null;
   const base = emptyData();
   const sections = d.version === 3 && d.sections?.length ? d.sections : [{ id: uid('sec'), name: '기본' }];
   const projects: Project[] = (d.projects ?? []).map((p) => ({
@@ -97,6 +101,8 @@ export function migrate(raw: unknown): OfficeData | null {
 
 interface Store {
   ready: boolean;
+  /** 기존 저장 내용을 읽지 못했다. 데이터를 그대로 두고 다시 열 수 있다. */
+  loadError: boolean;
   data: OfficeData;
   /** 모델별 설치 상태 (아직 확인 전이면 키가 없다) */
   agents: Partial<Record<Provider, AgentStatus>>;
@@ -158,8 +164,32 @@ export const useStore = create<Store>((set, get) => {
   const teamOn = () => get().settings.team && get().settings.provider === 'claude';
   const staffOf = (p: Project, who: string) => (p.staff[who] ??= idle());
 
+  let opening: Promise<void> | undefined;
+
+  async function loadOffice() {
+    let data: OfficeData | null;
+    try {
+      const saved = await loadData();
+      data = saved === null ? null : migrate(saved);
+      if (saved !== null && !data) throw new Error();
+    } catch {
+      set({ ready: false, loadError: true });
+      return; // 읽지 못한 원본에는 절대로 기본값을 쓰지 않는다.
+    }
+    const none: AgentStatus = { installed: false, version: '' };
+    const [info, ...found] = await Promise.all([
+      browserInfo().catch(() => ({ port: 0 })), ...PROVIDERS.map(p => agentStatus(p.id).catch(() => none)),
+    ]);
+    set({
+      data: data ?? get().data, ready: true, loadError: false,
+      agents: Object.fromEntries(PROVIDERS.map((p, i) => [p.id, found[i]])), cdpPort: info.port,
+    });
+    if (!data) commit(() => {}); // 저장 파일이 없다고 확인한 첫 실행이다.
+  }
+
   return {
     ready: false,
+    loadError: false,
     data: emptyData(),
     view: 'home',
     activeId: null,
@@ -177,13 +207,9 @@ export const useStore = create<Store>((set, get) => {
       set({ settings: next });
     },
 
-    async init() {
-      const none: AgentStatus = { installed: false, version: '' };
-      const [saved, info, ...found] = await Promise.all([loadData().catch(() => null), browserInfo().catch(() => ({ port: 0 })), ...PROVIDERS.map((p) => agentStatus(p.id).catch(() => none))]);
-      const data = migrate(saved);
-      if (data) set({ data });
-      set({ agents: Object.fromEntries(PROVIDERS.map((p, i) => [p.id, found[i]])), cdpPort: info.port, ready: true });
-      if (!data) commit(() => {}); // 첫 실행: 기본 섹션을 저장해 둔다
+    init() {
+      if (get().ready) return Promise.resolve();
+      return opening ??= loadOffice().finally(() => { opening = undefined; });
     },
 
     goHome: () => set({ view: 'home' }),
