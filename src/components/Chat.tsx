@@ -1,22 +1,16 @@
 import { Answer } from './Answer';
-import { useLayoutEffect, useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { chatOf, useStore } from '../store';
 import type { Project } from '../types';
 import { providerName } from '../lib/settings';
 import { saveAttachment } from '../lib/bridge';
-import { ClipIcon, CloseIcon, IconButton, ListIcon, PlusIcon, TrashIcon } from './Icons';
+import { IconButton, ListIcon, PlusIcon, TrashIcon } from './Icons';
+import { Composer, type Attachment } from './Composer';
 import { Popover } from './Popover';
 
 const when = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const MAX_FILES = 10;
 const MAX_BYTES = 25 * 1024 * 1024;
-
-interface Pending {
-  id: string;
-  file: File;
-  /** 그림이면 작은 미리보기 주소 */
-  thumb?: string;
-}
 
 /** 현재 대화 + 지난 대화 목록. 고르면 그 대화로 바뀐다. */
 function ChatList({ project, anchor, close }: { project: Project; anchor: HTMLElement; close: () => void }) {
@@ -49,16 +43,21 @@ function ChatList({ project, anchor, close }: { project: Project; anchor: HTMLEl
 }
 
 export function Chat({ project }: { project: Project }) {
+  // A file save can outlive the active session. Never clear the next session's draft.
+  return <Conversation key={project.id} project={project} />;
+}
+
+function Conversation({ project }: { project: Project }) {
   const { send, stop, running, agents, settings, newChat } = useStore();
   const [text, setText] = useState('');
   const [list, setList] = useState(false);
-  const [pending, setPending] = useState<Pending[]>([]);
+  const [pending, setPending] = useState<Attachment[]>([]);
   const [notice, setNotice] = useState('');
   const [over, setOver] = useState(false);
   const [sending, setSending] = useState(false);
   const listBtn = useRef<HTMLSpanElement>(null);
-  const picker = useRef<HTMLInputElement>(null);
-  const busy = running.includes(project.id) || sending;
+  const active = running.includes(project.id);
+  const busy = active || sending;
   const viewport = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const [away, setAway] = useState(false);
@@ -79,22 +78,18 @@ export function Chat({ project }: { project: Project }) {
     observer.observe(el.firstElementChild!);
     return () => observer.disconnect();
   }, []);
-  useEffect(() => { setList(false); setPending([]); setNotice(''); }, [project.id]);
-  useEffect(() => () => pending.forEach((p) => p.thumb && URL.revokeObjectURL(p.thumb)), []); // eslint-disable-line react-hooks/exhaustive-deps
-
   const add = (files: File[]) => {
-    const ok: Pending[] = [];
+    if (sending) return;
+    const ok: Attachment[] = [];
     let skipped = '';
     for (const f of files) {
       if (pending.length + ok.length >= MAX_FILES) { skipped = `한 번에 ${MAX_FILES}개까지 올릴 수 있어요.`; break; }
       if (f.size > MAX_BYTES) { skipped = `${f.name} 은(는) 25MB 를 넘어 올릴 수 없어요.`; continue; }
-      ok.push({ id: `${f.name}-${f.size}-${Math.random()}`, file: f, thumb: f.type.startsWith('image/') ? URL.createObjectURL(f) : undefined });
+      ok.push({ id: `${f.name}-${f.size}-${Math.random()}`, file: f });
     }
     setNotice(skipped);
     if (ok.length) setPending((p) => [...p, ...ok]);
   };
-  const drop = (id: string) => setPending((p) => { const x = p.find((q) => q.id === id); if (x?.thumb) URL.revokeObjectURL(x.thumb); return p.filter((q) => q.id !== id); });
-
   const submit = async () => {
     if ((!text.trim() && !pending.length) || busy) return;
     setSending(true);
@@ -102,7 +97,6 @@ export function Chat({ project }: { project: Project }) {
     try {
       const files: { name: string; path: string }[] = [];
       for (const p of pending) files.push({ name: p.file.name, path: await saveAttachment(project.dir, p.file) });
-      pending.forEach((p) => p.thumb && URL.revokeObjectURL(p.thumb));
       setPending([]);
       const t = text.trim();
       setText('');
@@ -119,16 +113,15 @@ export function Chat({ project }: { project: Project }) {
   return (
     <section
       className={`chat ${over ? 'dropping' : ''}`}
-      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true); } }}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(!sending); } }}
       onDragLeave={(e) => { if (e.currentTarget === e.target) setOver(false); }}
       onDrop={(e) => { e.preventDefault(); setOver(false); add([...e.dataTransfer.files]); }}
     >
       <header className="panehead">
         <b>대화</b>
         <span className="panetools">
-          <small>{agents[settings.provider]?.installed ? providerName(settings.provider) : '미리보기'}</small>
           <span ref={listBtn} className="anchor">
-            <IconButton label={`대화 목록 (${count})`} onClick={() => setList((v) => !v)}><ListIcon /></IconButton>
+            <IconButton label={`대화 목록 (${count})`} onClick={() => { if (!sending) setList((v) => !v); }}><ListIcon /></IconButton>
           </span>
           <IconButton label="새 대화" onClick={() => { if (!empty && !busy) newChat(project.id); }}><PlusIcon /></IconButton>
         </span>
@@ -146,7 +139,6 @@ export function Chat({ project }: { project: Project }) {
             {m.files && m.files.length > 0 && <div className="msgfiles">{m.files.map((f) => <span key={f.path} className="filechip" title={f.path}>{f.name}</span>)}</div>}
           </div>
         ))}
-        {busy && <div className="msg working">작업 중…</div>}
         </div>
       </div>
       {away && <button className="jump" onClick={latest}>최신 메시지로</button>}
@@ -157,36 +149,19 @@ export function Chat({ project }: { project: Project }) {
           ))}
         </div>
       )}
-      {notice && <p className="notice">{notice}</p>}
-      <div className="composer">
-        {pending.length > 0 && (
-          <div className="pending">
-            {pending.map((p) => (
-              <span key={p.id} className="pfile">
-                {p.thumb ? <img src={p.thumb} alt="" /> : null}
-                <span className="pname">{p.file.name}</span>
-                <button type="button" aria-label={`${p.file.name} 빼기`} onClick={() => drop(p.id)}><CloseIcon /></button>
-              </span>
-            ))}
-          </div>
-        )}
-        <div className="composerrow">
-          <input ref={picker} type="file" multiple hidden onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = ''; }} />
-          <IconButton label="파일이나 그림 올리기" onClick={() => picker.current?.click()}><ClipIcon /></IconButton>
-          <textarea
-            rows={1}
-            aria-label="메시지"
-            value={text}
-            placeholder={busy ? '작업 중… 끝나면 이어서 보낼 수 있어요' : '요청을 적고 Enter (줄바꿈은 Shift+Enter)'}
-            onChange={(e) => setText(e.target.value)}
-            onPaste={(e) => { const fs = [...e.clipboardData.files]; if (fs.length) { e.preventDefault(); add(fs); } }}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }}
-          />
-          {running.includes(project.id)
-            ? <button className="send stop" onClick={() => stop(project.id)}>중지</button>
-            : <button className="send primary" onClick={() => void submit()} disabled={(!text.trim() && !pending.length) || busy}>보내기</button>}
-        </div>
-      </div>
+      {notice && <p className="notice" role="alert">{notice}</p>}
+      <Composer
+        value={text}
+        onChange={setText}
+        active={active}
+        sending={sending}
+        provider={agents[settings.provider]?.installed ? providerName(settings.provider) : '미리보기'}
+        attachments={pending}
+        onFiles={add}
+        onRemove={(id) => setPending((items) => items.filter((item) => item.id !== id))}
+        onSend={submit}
+        onStop={() => stop(project.id)}
+      />
     </section>
   );
 }

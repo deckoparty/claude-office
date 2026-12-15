@@ -1,0 +1,107 @@
+.chat > .panehead { min-height: 48px; }
+.chat .composer {
+  --action-size: 34px;
+  --edge-radius: 14px;
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
+  margin: 0 14px 14px;
+  padding: 8px;
+  gap: 6px;
+  background: var(--raise);
+  border: 1px solid var(--hair-2);
+  border-radius: var(--edge-radius);
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+.chat .composer:focus-within { border-color: var(--dim); }
+.chat.dropping .composer {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--raise));
+}
+
+/* Two fine travelling strokes follow the bounds of the draft even as it grows. */
+.composer-edge {
+  position: absolute;
+  inset: -.5px;
+  width: calc(100% + 1px);
+  height: calc(100% + 1px);
+  overflow: visible;
+  pointer-events: none;
+}
+.composer-edge rect {
+  rx: var(--edge-radius);
+  stroke: var(--accent-soft);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-dasharray: 12 38;
+  animation: composer-track 4.2s linear infinite;
+}
+@keyframes composer-track { to { stroke-dashoffset: -100; } }
+
+.chat .composer textarea {
+  display: block;
+  field-sizing: content;
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  max-height: clamp(54px, 22vh, 180px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  line-height: 1.55;
+  padding: 4px 6px;
+  resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  caret-color: var(--accent);
+}
+.chat .composer textarea::placeholder { color: var(--dim); opacity: 1; }
+.composer .pending { padding: 4px 4px 0; max-height: clamp(48px, 16vh, 140px); overflow: auto; overscroll-behavior: contain; }
+.composer .pfile .pname { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.composer .pfile :is(button, img) { flex: none; }
+.composer .pfile button { width: 26px; height: 26px; color: var(--dim); }
+
+.composer-actions { display: flex; align-items: center; gap: 8px; }
+.composer-state, .composer-hint { font-size: 12px; color: var(--dim); white-space: nowrap; }
+.composer-state { margin-inline-end: auto; overflow: hidden; text-overflow: ellipsis; }
+.composer-hint { visibility: hidden; opacity: 0; transition: opacity 160ms ease; }
+.composer textarea:focus + .composer-actions .composer-hint { visibility: visible; opacity: 1; }
+.composer-actions :is(.iconbtn, .send) {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--action-size);
+  height: var(--action-size);
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  transition: color 140ms ease, background-color 140ms ease, transform 140ms ease;
+}
+.composer-actions .iconbtn { color: var(--dim); }
+.composer-actions .iconbtn svg { width: 18px; height: 18px; }
+.composer-actions .send { background: var(--accent); color: var(--accent-ink); }
+.composer-actions .send.stop { background: var(--text); color: var(--bg); }
+.composer-actions .send:disabled { background: var(--hair); color: var(--dim); opacity: 1; }
+.composer-actions button:active:not(:disabled) { transform: scale(.94); }
+@media (hover: hover) {
+  .composer-actions .send:not(:disabled):hover { background: color-mix(in srgb, var(--accent) 90%, black); }
+  .composer-actions .send.stop:hover { background: var(--dim); }
+}
+@container (width < 270px) { .composer-hint { display: none; } }
+@media (pointer: coarse) {
+  .chat .composer { --action-size: 44px; }
+  .chat .composer textarea { font-size: 16px; }
+  .composer .pfile button { width: 38px; height: 38px; }
+  .composer-hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer-edge rect { animation: none; stroke-dasharray: none; }
+  .composer-actions button:active:not(:disabled) { transform: none; }
+}
+@media (forced-colors: active) {
+  .chat .composer:focus-within { outline: 2px solid Highlight; }
+  .composer .send { border: 1px solid ButtonText; }
+}
