@@ -1,81 +1,138 @@
-import { useState } from 'react';
-import { findPath, titleFrom, useStore } from '../store';
+import { useRef, useState, type FormEvent } from 'react';
+import { findPath, needsSessionRun, titleFrom, useStore } from '../store';
 import { pickFolder } from '../lib/bridge';
 import { STARTERS } from '../lib/profiles';
-import { IconButton, PlusIcon } from './Icons';
+import { providerName } from '../lib/settings';
+import { CloseIcon, FolderIcon, IconButton, PlusIcon } from './Icons';
 import { Select } from './Select';
+import './newSession.css';
 
-/** 새 세션: 프롬프트를 적으면 제목이 만들어지고, 하던 폴더가 있으면 경로를 적거나 골라 연결한다. */
-export function NewSessionDialog({ sectionId, close }: { sectionId: string; close: () => void }) {
-  const { data, createSession, addSection } = useStore();
-  const [section, setSection] = useState(sectionId);
-  const [newSec, setNewSec] = useState<string | null>(null); // null 이면 선택 상자, 문자열이면 새 섹션 이름 입력 중
+interface Props { sectionId: string; close: () => void }
+
+export function NewSessionDialog({ sectionId, close }: Props) {
+  return (
+    <div className="overlay new-session-overlay">
+      <SessionForm sectionId={sectionId} close={close} />
+    </div>
+  );
+}
+
+/** The first session and subsequent sessions have one submission path. */
+export function SessionForm({ sectionId, close, onManage, onSectionChange }: {
+  sectionId: string;
+  close?: () => void;
+  onManage?: () => void;
+  onSectionChange?: (id: string) => void;
+}) {
+  const { data, settings, createSession } = useStore();
+  const [selection, setSection] = useState(sectionId);
+  const selected = onSectionChange ? sectionId : selection;
+  const section = data.sections.find(s => s.id === selected)?.id || sectionId || data.sections[0]?.id || '';
+  const [draftSection, setNewSec] = useState<string | null>(null);
+  const newSec = data.sections.length ? draftSection : draftSection ?? '';
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
-  const [folder, setFolder] = useState('');
+  const [folder, setFolder] = useState<string>();
+  const [ignoredPath, setIgnoredPath] = useState<string>();
   const [cont, setCont] = useState(true);
   const [busy, setBusy] = useState(false);
-
-  const linked = folder || findPath(prompt);
+  const [picking, setPicking] = useState(false);
+  const [error, setError] = useState('');
+  const input = useRef<HTMLTextAreaElement>(null);
+  const inferred = findPath(prompt);
+  const linked = folder || (ignoredPath !== inferred ? inferred : undefined);
   const autoTitle = titleFrom(prompt, linked);
-  const ok = prompt.trim().length > 0 || !!folder;
+  const hasText = !!prompt.trim();
+  const willRun = needsSessionRun(prompt, linked);
+  const resume = !!linked && willRun && settings.provider === 'claude';
+  const ready = (hasText || !!folder) && (newSec !== null ? !!newSec.trim() : !!section);
+  const locked = busy || picking;
 
-  const submit = async (e: React.FormEvent) => {
+  const chooseFolder = async () => {
+    setPicking(true); setError('');
+    try {
+      const path = await pickFolder();
+      if (path?.trim()) setFolder(path.trim());
+    } catch {
+      setError('폴더 선택기를 열지 못했어요. 경로를 요청에 직접 적어 주세요.');
+    } finally { setPicking(false); }
+  };
+
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!ok || busy) return;
-    setBusy(true);
-    await createSession({ sectionId: section, title, prompt, folder: folder || undefined, continuePrev: cont });
-    close();
+    if (!ready || locked) return;
+    setBusy(true); setError('');
+    try {
+      const request = { sectionId: section, newSectionName: newSec?.trim(), title, prompt,
+        folder: folder ?? (inferred && !linked ? '' : undefined), continuePrev: resume && cont };
+      await createSession(request);
+      close?.();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '세션을 만들지 못했어요. 작업 폴더를 확인하고 다시 시도해 주세요.');
+      setBusy(false);
+    }
   };
 
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <form className="modal wide" onSubmit={submit}>
-        <h3>새 세션</h3>
-
-        <label className="fieldlabel">무엇을 할까요?</label>
-        <textarea autoFocus value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="하고 싶은 일을 적으세요. 기존 작업물의 폴더 경로를 같이 적어도 됩니다. (예: C:\work\myapp 에서 로그인 버그부터 고치고 싶어요)" />
-        <div className="starter">
-          {STARTERS.map((t) => <button type="button" key={t.title} className="chip" onClick={() => setPrompt((p) => (p.trim() ? p : t.prompt))}>{t.title}</button>)}
-        </div>
-
-        <label className="fieldlabel">기존 작업물이 있다면 선택해 주세요</label>
-        <div className="pathrow">
-          <input readOnly value={folder} placeholder="기존 작업 폴더 (없으면 비워 두세요)" />
-          <button type="button" onClick={async () => { const d = await pickFolder(); if (d) setFolder(d); }}>선택</button>
-          {folder && <button type="button" onClick={() => setFolder('')}>해제</button>}
-        </div>
-        {linked && (
-          <label className="chk"><input type="checkbox" checked={cont} onChange={(e) => setCont(e.target.checked)} /> 이전 Claude 대화도 이어가기</label>
-        )}
-
-        <div className="row2">
-          <div>
-            <label className="fieldlabel">제목</label>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={prompt.trim() || folder ? autoTitle : '비우면 프롬프트에서 만듭니다'} />
+    <form className={close ? 'modal new-session-form' : 'new-session-form first-session'} onSubmit={submit}
+      aria-labelledby="new-session-heading" role={close ? 'dialog' : undefined} aria-modal={close ? true : undefined}
+      onKeyDown={e => {
+        if (e.nativeEvent.isComposing) return;
+        if (locked) return;
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); e.currentTarget.requestSubmit(); }
+        if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); close?.(); }
+      }}>
+      <header>
+        {close ? <h2 id="new-session-heading">새 세션</h2> : <h1 id="new-session-heading">어떤 작업을 맡길까요?</h1>}
+        {close && <button type="button" className="iconbtn" aria-label="닫기" disabled={locked} onClick={close}><CloseIcon /></button>}
+      </header>
+      <fieldset disabled={locked}>
+        <div className="session-paper">
+          <textarea ref={input} autoFocus={!!close} value={prompt} onChange={e => { setPrompt(e.target.value); setError(''); }}
+            placeholder="하고 싶은 작업을 적거나 기존 폴더를 연결하세요." aria-label="작업 요청" />
+          <div className="session-paper-tools">
+            <button className="session-folder" type="button" onClick={chooseFolder} title={linked} aria-label={linked ? '연결 폴더 변경' : '폴더 연결'}>
+              <FolderIcon /><span dir="auto">{linked || '폴더 연결'}</span>
+            </button>
+            {linked && <IconButton label="폴더 연결 해제" onClick={() => { setFolder(undefined); setIgnoredPath(inferred); setError(''); }}><CloseIcon /></IconButton>}
+            <span className="session-provider">{providerName(settings.provider)}</span>
           </div>
-          <div>
-            <label className="fieldlabel">섹션</label>
-            {newSec === null ? (
-              <div className="secpick">
-                <Select value={section} options={data.sections.map((s) => ({ value: s.id, label: s.name }))} onChange={setSection} />
+        </div>
+        <div className="session-hints">
+          <div className="session-examples" aria-hidden={hasText || !!folder}>{STARTERS.map(t =>
+            <button key={t.title} type="button" onClick={() => { setPrompt(t.prompt); input.current?.focus(); }}>{t.title}</button>)}</div>
+          {resume ? <label className="session-resume"><input type="checkbox" checked={cont} onChange={e => setCont(e.target.checked)} />이 폴더의 이전 Claude 대화 이어가기</label>
+            : linked ? <small>{willRun ? '연결한 폴더에서 작업을 시작해요.' : '요청 없이 폴더만 열어요.'}</small>
+            : hasText && <small>Ctrl / ⌘ + Enter로 시작</small>}
+        </div>
+        <div className="session-settings">
+          <label>세션 이름<input value={title} onChange={e => setTitle(e.target.value)} placeholder={hasText || linked ? autoTitle : '첫 요청에서 자동으로 정해요'} /></label>
+          <div className="session-section">섹션
+            <div>
+              {newSec === null ? <>
+                <Select value={section} options={data.sections.map(s => ({ value: s.id, label: s.name }))} label="섹션 선택" onChange={onSectionChange || setSection} />
                 <IconButton label="섹션 추가" onClick={() => setNewSec('')}><PlusIcon /></IconButton>
-              </div>
-            ) : (
-              <input
-                autoFocus value={newSec} placeholder="새 섹션 이름" onChange={(e) => setNewSec(e.target.value)}
-                onBlur={() => { if (newSec.trim()) setSection(addSection(newSec)); setNewSec(null); }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur(); }
-                  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setNewSec(null); }
-                }}
-              />
-            )}
+              </> : <>
+                <input autoFocus aria-label="새 섹션 이름" value={newSec} onChange={e => setNewSec(e.target.value)} placeholder="새 섹션 이름"
+                  onKeyDown={e => {
+                    if (e.nativeEvent.isComposing) return;
+                    if (e.key === 'Escape' && data.sections.length) { e.stopPropagation(); setNewSec(null); }
+                    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); input.current?.focus(); }
+                  }} />
+                {!!data.sections.length && <IconButton label="섹션 추가 취소" onClick={() => setNewSec(null)}><CloseIcon /></IconButton>}
+              </>}
+            </div>
           </div>
         </div>
-
-        <div className="actions"><button type="button" onClick={close}>취소</button><button className="primary" type="submit" disabled={!ok || busy}>시작</button></div>
-      </form>
-    </div>
+      </fieldset>
+      {error && <p role="alert">{error}</p>}
+      <footer>
+        {onManage && <button type="button" className="desk-manage" disabled={locked} onClick={onManage}><FolderIcon />섹션 관리</button>}
+        {close && <button type="button" onClick={close} disabled={locked}>취소</button>}
+        <button className="primary" type="submit" disabled={!ready || locked} aria-keyshortcuts="Control+Enter Meta+Enter">
+          {busy ? '여는 중…' : linked && !willRun ? '폴더 열기' : '시작'}
+        </button>
+      </footer>
+    </form>
   );
 }
