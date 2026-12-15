@@ -44,6 +44,7 @@
   color: var(--dim);
   font-size: 12px;
 }
+.stage-status[data-following=true] { color: var(--text); }
 .stage-status i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .stage-action { flex: none; justify-content: center; }
 .stage-bar .stage-pin[aria-pressed=true] {
@@ -97,15 +98,22 @@
 }
 .stage-frame[data-part=preparing] { visibility: hidden; pointer-events: none; }
 .stage-frame[data-part=back] { z-index: 0; pointer-events: none; }
-.stage-frame[data-part=reveal] {
-  z-index: 1;
-  animation: stage-reveal 180ms cubic-bezier(.25,.7,.25,1) both;
+.stage-frame[data-part=reveal], .stage-frame[data-part=arriving] { z-index: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .stage-frame[data-part=reveal], .stage-frame[data-part=arriving] {
+    animation: stage-handoff 230ms cubic-bezier(.22,.68,.2,1) both;
+  }
+  .work-stage .browserbar { animation: stage-reveal 160ms ease-out both; }
+}
+@keyframes stage-handoff {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .stage-opening {
   position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 2;
   padding: 5px 12px; border: 1px solid var(--hair); border-radius: var(--r);
   background: var(--raise); color: var(--dim); font-size: 12px; pointer-events: none;
-  animation: stage-reveal 100ms ease both;
+
 }
 @keyframes stage-reveal { from { opacity: 0; } to { opacity: 1; } }
 .stage-sources input { position: sticky; top: 0; z-index: 1; height: 34px; }

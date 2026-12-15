@@ -18,27 +18,32 @@ interface CanvasProps {
   browser: boolean;
   journal: ReactNode;
   pinned: boolean;
+  onPresented: (path: string) => void;
 }
 
 /** Wait for decoded content, not just a filename. The old surface remains
  * behind a single incoming fade and never takes focus while it is retiring.
  * Same-file changes update in place without restarting the reveal. */
-export function StageCanvas({ project, files, busy, hidden, path, web, browser, journal, pinned }: CanvasProps) {
+export function StageCanvas({ project, files, busy, hidden, path, web, browser, journal, pinned, onPresented }: CanvasProps) {
   const target = path || (browser ? browserKey : journalKey);
-  const [scene, setScene] = useState({ front: journalKey, back: '' });
+  const [scene, setScene] = useState({ front: journalKey, back: '', arriving: false });
   const reveal = useCallback(() => {
     const animate = !hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     setScene(prev => prev.front === target ? prev : {
       front: target,
+      arriving: animate && !browser,
       back: animate && prev.front !== browserKey && !browser ? prev.front : '',
     });
   }, [target, hidden, browser]);
 
   useLayoutEffect(() => { if (!path) reveal(); }, [path, reveal]);
+  useLayoutEffect(() => {
+    onPresented(scene.front === browserKey || scene.front === journalKey ? '' : scene.front);
+  }, [scene.front, onPresented]);
   useEffect(() => {
-    if (!scene.back) return;
+    if (!scene.arriving) return;
     // Also release the retiring DOM if the window is hidden or animations are off.
-    const timer = window.setTimeout(() => setScene(s => s === scene ? { ...s, back: '' } : s), 220);
+    const timer = window.setTimeout(() => setScene(s => s === scene ? { ...s, back: '', arriving: false } : s), 280);
     return () => window.clearTimeout(timer);
   }, [scene]);
 
@@ -56,7 +61,7 @@ export function StageCanvas({ project, files, busy, hidden, path, web, browser, 
           if (!source || source === browserKey || (source !== journalKey && !files.some(f => f.path === source))) return null;
           const front = source === scene.front;
           const next = source === target;
-          const part = front ? (scene.back ? 'reveal' : 'front')
+          const part = front ? (scene.arriving ? (scene.back ? 'reveal' : 'arriving') : 'front')
             : source === scene.back ? 'back' : next ? 'preparing' : 'parked';
           return (
             <div className="stage-frame" key={source} data-part={part}
@@ -67,17 +72,17 @@ export function StageCanvas({ project, files, busy, hidden, path, web, browser, 
             </div>
           );
         })}
-        {pending && <Opening />}
+        {pending && <Opening immediate={scene.front === browserKey} />}
       </div>
     </>
   );
 }
 
-function Opening() {
+function Opening({ immediate }: { immediate: boolean }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setSlow(true), 300);
     return () => window.clearTimeout(timer);
   }, []);
-  return slow ? <span role="status" className="stage-opening">파일 여는 중…</span> : null;
+  return (immediate || slow) ? <span role="status" className="stage-opening">파일 여는 중…</span> : null;
 }

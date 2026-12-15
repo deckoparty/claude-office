@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { browserUrl, inTauri, listFiles, type FileEntry } from '../lib/bridge';
 import { previewKind } from '../lib/preview';
 import { followStage, navigationAt, resolveStage, stageFiles, type Navigation, type Surface } from '../lib/workStage';
@@ -143,20 +143,28 @@ export function WorkStage({ project, busy, hidden, journal }: Props) {
 
   const path = current.kind === 'file' ? current.path : '';
   const kind = current.kind === 'file' ? previewKind(path) : current.kind;
+  const [shown, setShown] = useState({ project: '', path: '' });
+  const onPresented = useCallback((path: string) => setShown(prev =>
+    prev.project === project.dir && prev.path === path ? prev : { project: project.dir, path }
+  ), [project.dir]);
+  const displayedPath = kind !== 'browser' && shown.project === project.dir ? shown.path : '';
+  const displayedKind = kind === 'browser' ? 'browser' : displayedPath ? previewKind(displayedPath) : 'journal';
+  const status = pin ? '화면 고정' : busy ? '작업 따라가는 중'
+    : project.activity.at(-1)?.kind === 'error' ? '중단됨' : '';
   const resume = pin ? '작업 따라가기' : '이 화면 고정';
   const web = auto.kind === 'file' && previewKind(auto.path) === 'web' ? auto.path : '';
   const closeMenu = () => { setMenu(null); menu?.focus(); };
   return (
-    <section className="progress work-stage" aria-label="현재 작업" data-surface={kind}>
+    <section className="progress work-stage" aria-label="현재 작업" data-surface={displayedKind}>
       <header className="stage-bar">
-        <button className="stage-title" aria-label="작업 화면 선택" aria-expanded={!!menu} title={path || label[kind]}
+        <button className="stage-title" aria-label="작업 화면 선택" aria-expanded={!!menu} title={displayedPath || label[displayedKind]}
           onClick={e => setMenu(menu ? null : e.currentTarget)}>
-          <span className="stage-kind">{label[kind]}</span>
-          {path && <span className="stage-file">{path.split('/').pop()}</span>}
+          <span className="stage-kind">{label[displayedKind]}</span>
+          {displayedPath && <span className="stage-file">{displayedPath.split('/').pop()}</span>}
           <ChevronIcon />
         </button>
-        <span className="stage-status" role="status" aria-atomic="true">
-          {busy && <i />}{busy ? '작업 중' : project.activity.at(-1)?.kind === 'error' ? '중단됨' : ''}
+        <span className="stage-status" role="status" aria-atomic="true" data-following={busy && !pin}>
+          {busy && !pin && <i />}{status}
         </span>
         {kind !== 'journal' && <button className="stage-action" title="작업 기록" aria-label="작업 기록"
           onClick={() => setPin({ kind: 'journal' })}><ListIcon /></button>}
@@ -181,7 +189,7 @@ export function WorkStage({ project, busy, hidden, journal }: Props) {
         )}
       </header>
       <StageCanvas key={project.dir} project={project} files={files} busy={busy} hidden={hidden}
-        path={path} web={web} browser={kind === 'browser'} journal={journal} pinned={!!pin} />
+        path={path} web={web} browser={kind === 'browser'} journal={journal} pinned={!!pin} onPresented={onPresented} />
     </section>
   );
 }
