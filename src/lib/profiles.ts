@@ -60,6 +60,7 @@ export function buildGuide(linked: boolean, o: RunOptions & { cdpPort?: number }
     : '';
   const browser = o.cdpPort
     ? `- 브라우저가 필요한 일(로그인 화면 띄우기 포함)은 반드시 앱 안에 이미 떠 있는 브라우저로만 한다. 새 브라우저를 직접 실행하지 않는다(launch, start, msedge, chrome 실행 금지, headless 도 금지). 사용자는 앱의 미리보기에서 그 화면을 보고 직접 로그인한다. 연결(이미 열린 브라우저에 붙기만 한다): Node 는 npm i playwright-core 후 const b = await chromium.connectOverCDP('http://127.0.0.1:${o.cdpPort}'); Python 은 p.chromium.connect_over_cdp('http://127.0.0.1:${o.cdpPort}'). 그다음 const page = b.contexts().flatMap((c) => c.pages()).find((p) => !p.url().includes('tauri.localhost')) 로 얻은 page 에서 goto 하고 조작한다. 새 창이나 새 탭을 만들지 않고, 끝나도 브라우저를 닫지 않는다(b.close() 금지). 로그인이 필요하면 로그인 화면까지 열어 두고 사용자에게 로그인해 달라고 알린 뒤 응답을 끝낸다. 로그인 상태는 앱 브라우저에 남으니 다음 요청에서 이어서 한다.
+- 웹 개발 중 이 세션의 개발 서버가 알려 준 정확한 루프백 URL이 열리면, 위 앱 브라우저에서 즉시 열고 작업 중 라이브 미리보기로 유지한다. URL이나 포트를 추측·탐색하지 않고 관련 없는 서버를 띄우지 않는다.
 `
     : "- 브라우저나 화면이 필요한 자동화는 창을 띄우지 말고 headless 로 실행한다(Playwright 는 channel: 'msedge' 로 설치된 Edge 를 쓴다). 사용자는 앱의 미리보기로 보므로, 주요 단계마다 화면을 output/live.png 에 같은 이름으로 덮어써 저장한다.\n";
   return `당신은 사용자의 일을 맡아 끝까지 처리하는 작업자다. 한국어로 짧게 답한다. 인사, 칭찬, 같은 말 되풀이를 하지 않는다.
