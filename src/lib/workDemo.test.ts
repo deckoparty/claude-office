@@ -28,3 +28,17 @@ it('changes real preview inputs one by one and isolates them by session folder',
     vi.useRealTimers();
   }
 });
+
+it('uses actual session paths for delegated writes in the ordinary browser mock', async () => {
+  vi.useFakeTimers();
+  try {
+    const req = { ...request('project'), prompt: '설계해 줘' };
+    const work = mockChat(req);
+    await vi.runAllTimersAsync();
+    await work;
+    const writes = req.onTool.mock.calls.map(([tool]) => tool).filter(tool => tool.tool === 'Write');
+    expect(writes.map(tool => tool.detail)).toEqual(['docs/01-PLAN.md', 'docs/02-DESIGN.md']);
+  } finally {
+    vi.useRealTimers();
+  }
+});

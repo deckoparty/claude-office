@@ -57,15 +57,15 @@ const page = `<!doctype html><html lang="ko"><head><link rel="stylesheet" href="
 <footer><b>01 &nbsp; 세운상가</b><b>02 &nbsp; 청계천</b><b>03 &nbsp; 을지로</b><span>45분</span></footer></main>
 </body></html>`;
 
-const style = `body { margin:0; padding:4vw 5vw; background:#f8f3e9; color:#183332;
+const style = `body { margin:0; padding:3vw 5vw 2vw; background:#f8f3e9; color:#183332;
   font: 500 clamp(12px, 2vw, 16px)/1.55 system-ui,sans-serif; }
 header,footer { display:flex; align-items:center; justify-content:space-between; }
-header { border-bottom:1px solid; padding-bottom:1.8vw; }
+header { border-bottom:1px solid; padding-bottom:1.5vw; }
 strong { font: bold clamp(20px,3vw,32px) Georgia,serif; letter-spacing:-.05em; }
-h1 { margin:4.4vw 0 1.3vw; font-size:clamp(36px,7.7vw,80px); line-height:1.15; letter-spacing:-.065em; }
-p { margin:0 0 3.5vw; }
-img { display:block; width:100%; }
-footer { padding:2.2vw 0; font-size:clamp(11px,1.7vw,17px); }
+h1 { margin:3.3vw 0 1vw; font-size:clamp(36px,7.7vw,80px); line-height:1.15; letter-spacing:-.065em; }
+p { margin:0 0 2.5vw; }
+img { display:block; width:100%; height:clamp(40vw,51vh,70vw); object-fit:cover; }
+footer { padding:1.7vw 0 0; font-size:clamp(11px,1.7vw,17px); }
 footer span { color:#ab4127; font-weight:bold; }`;
 
 export async function runDemo(req: ChatRequest, wait: (ms: number) => Promise<void>) {

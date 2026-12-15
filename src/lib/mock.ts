@@ -29,10 +29,10 @@ export async function mockChat(req: ChatRequest): Promise<void> {
   req.onDelegate?.({ id: 'a1', description: '기획자: 요구사항 정리' });
   req.onDelegate?.({ id: 'a2', description: '설계자: 구조 초안' });
   await wait(600);
-  req.onTool?.({ tool: 'Write', label: '01-PLAN.md 만들기', parent: 'a1' });
+  req.onTool?.({ tool: 'Write', detail: 'docs/01-PLAN.md', label: '01-PLAN.md 만들기', parent: 'a1' });
   req.onTool?.({ tool: 'Read', label: 'README.md 읽기', parent: 'a2' });
   await wait(700);
-  req.onTool?.({ tool: 'Write', label: '02-DESIGN.md 만들기', parent: 'a2' });
+  req.onTool?.({ tool: 'Write', detail: 'docs/02-DESIGN.md', label: '02-DESIGN.md 만들기', parent: 'a2' });
   req.onDelegateDone?.('a1');
   await wait(500);
   req.onDelegateDone?.('a2');
