@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ClipIcon, CloseIcon } from './Icons';
 import './Composer.css';
 
 export interface Attachment { id: string; file: File }
 
 interface ComposerProps {
+  stopping?: boolean;
+  progress?: string;
+  fieldRef?: RefObject<HTMLTextAreaElement | null>;
   value: string;
   onChange: (value: string) => void;
   provider: string;
@@ -29,10 +32,11 @@ function Thumbnail({ file }: { file: File }) {
 }
 
 export function Composer({
-  value, onChange, provider, active, sending, attachments, onFiles, onRemove, onSend, onStop,
+  value, onChange, provider, active, stopping, progress, fieldRef, sending, attachments, onFiles, onRemove, onSend, onStop,
 }: ComposerProps) {
   const picker = useRef<HTMLInputElement>(null);
-  const field = useRef<HTMLTextAreaElement>(null);
+  const ownField = useRef<HTMLTextAreaElement>(null);
+  const field = fieldRef ?? ownField;
   const busy = active || sending;
   const canSend = !busy && (!!value.trim() || !!attachments.length);
   return (
@@ -80,10 +84,10 @@ export function Composer({
         <button type="button" className="iconbtn" title="파일이나 그림 올리기" aria-label="파일이나 그림 올리기" disabled={sending} onClick={() => picker.current?.click()}>
           <ClipIcon />
         </button>
-        <span className="composer-state" role="status">{provider}{sending ? ' · 첨부 중' : active ? ' · 작업 중' : ''}</span>
+        <span className="composer-state" role="status">{provider}{sending ? ' · 첨부 중' : stopping ? ' · 중지 중' : active ? ' · ' + (progress ?? '작업 중') : ''}</span>
         {!busy && <span className="composer-hint">Shift + Enter 줄바꿈</span>}
         {active ? (
-          <button type="button" className="send stop" aria-label="중지" title="중지" onClick={onStop}>
+          <button type="button" className="send stop" aria-label="중지" title="중지" disabled={stopping} onClick={onStop}>
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><rect x="3" y="3" width="12" height="12" rx="2" fill="currentColor" /></svg>
           </button>
         ) : (

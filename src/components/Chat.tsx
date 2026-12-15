@@ -1,42 +1,56 @@
-import { Answer } from './Answer';
-import { useLayoutEffect, useRef, useState } from 'react';
-import { chatOf, useStore } from '../store';
-import type { Project } from '../types';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useStore } from '../store';
+import type { Project, SavedChat } from '../types';
 import { providerName } from '../lib/settings';
 import { saveAttachment } from '../lib/bridge';
-import { ChevronIcon, IconButton, ListIcon, PlusIcon, TrashIcon } from './Icons';
+import { Answer } from './Answer';
+import { ChevronIcon, ClipIcon, CloseIcon, ListIcon, PlusIcon, TrashIcon } from './Icons';
 import { Composer, type Attachment } from './Composer';
+import { Confirm } from './Confirm';
 import { Popover } from './Popover';
+import { clearDraft, currentDraftId, draftId, readDraft, updateDraft, useDraft } from './chatDrafts';
+import { lastInterruption, progressLabel } from './chatStatus';
+import './Chat.css';
 
 const when = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const MAX_FILES = 10;
 const MAX_BYTES = 25 * 1024 * 1024;
 
-/** 현재 대화 + 지난 대화 목록. 고르면 그 대화로 바뀐다. */
-function ChatList({ project, anchor, close }: { project: Project; anchor: HTMLElement; close: () => void }) {
-  const { openChat, deleteChat, running } = useStore();
-  const busy = running.includes(project.id);
-  const current = project.messages.length ? chatOf(project) : null;
+function ChatList({ project, anchor, close, remove, select, busy }: {
+  project: Project; anchor: HTMLElement; close: () => void; remove: (chat: SavedChat) => void; select: (id: string) => void; busy: boolean;
+}) {
+  const [query, setQuery] = useState('');
+  const current = project.messages[0]?.text;
   const past = project.history ?? [];
+  const matches = past.filter(c => c.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const title = (busy ? '작업이 끝나면 바꿀 수 있어요' : undefined);
   return (
-    <Popover anchor={anchor} onClose={close} align="right" minWidth={260}>
-      <div className="chatlist">
-        {current && (
-          <div className="chatrow cur">
-            <span className="ct">{current.title}</span>
+    <Popover anchor={anchor} onClose={close} align="right">
+      <div className="chatlist" aria-label="대화 목록" role="group">
+        {past.length > 4 && <input type="search" aria-label="대화 제목 검색" placeholder="대화 제목 검색" autoFocus
+          value={query} onChange={e => setQuery(e.target.value)} />}
+        {current && !query.trim() && (
+          <div className="chatrow cur" aria-current="true">
+            <span className="ct">{current.slice(0, 60)}</span>
             <small>현재 대화 · 메시지 {project.messages.length}개</small>
           </div>
         )}
-        {past.map((c) => (
-          <div key={c.id} className="chatrow">
-            <button className="pick" disabled={busy} title={busy ? '작업 중에는 바꿀 수 없어요' : undefined} onClick={() => { openChat(project.id, c.id); close(); }}>
-              <span className="ct">{c.title}</span>
-              <small>{when(c.updatedAt)} · 메시지 {c.messages.length}개</small>
-            </button>
-            <IconButton label="대화 삭제" danger onClick={() => deleteChat(project.id, c.id)}><TrashIcon /></IconButton>
-          </div>
-        ))}
-        {!current && past.length === 0 && <p className="none">아직 대화가 없습니다</p>}
+        {matches.map(c => {
+          const draft = readDraft(draftId(project.id, c.messages[0]?.id));
+          return (
+            <div key={c.id} className="chatrow">
+              <button className="pick" disabled={busy} title={title} onClick={() => select(c.id)}>
+                <span className="ct">{c.title}</span>
+                <small>{when(c.messages.at(-1)?.at || c.updatedAt)} · {draft.text || draft.pending.length ? '초안 있음' : '메시지 ' + c.messages.length + '개'}</small>
+              </button>
+              <button className="iconbtn danger" aria-label={c.title + ' 대화 삭제'} disabled={busy} title={title ?? '대화 삭제'}
+                onClick={() => remove(c)}><TrashIcon /></button>
+            </div>
+          );
+        })}
+        {!current && !past.length && <p className="none">아직 대화가 없습니다.</p>}
+        {query.trim() && !matches.length && <p className="none">검색 결과가 없습니다.</p>}
+        {busy && !!past.length && <p className="none">{title}</p>}
       </div>
     </Popover>
   );
@@ -49,24 +63,25 @@ interface ChatProps {
 }
 
 export function Chat(props: ChatProps) {
-  // A file save can outlive the active session. Never clear the next session's draft.
   return <Conversation key={props.project.id} {...props} />;
 }
 
 function Conversation({ project, expanded, onExpand }: ChatProps) {
-  const { send, stop, running, agents, settings, newChat } = useStore();
-  const [text, setText] = useState('');
+  const { send, stop, running, agents, settings, newChat, openChat, deleteChat } = useStore();
+  const id = currentDraftId(project);
+  const { text, pending, sending, notice } = useDraft(id);
   const [list, setList] = useState(false);
-  const [pending, setPending] = useState<Attachment[]>([]);
-  const [notice, setNotice] = useState('');
+  const [removing, setRemoving] = useState<SavedChat | null>(null);
   const [over, setOver] = useState(false);
-  const [sending, setSending] = useState(false);
-  const listBtn = useRef<HTMLSpanElement>(null);
+  const [stopping, setStopping] = useState(false);
+  const listBtn = useRef<HTMLButtonElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const active = running.includes(project.id);
   const busy = active || sending;
   const viewport = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const [away, setAway] = useState(false);
+  const last = project.messages.at(-1);
   const latest = () => {
     following.current = true;
     setAway(false);
@@ -74,7 +89,8 @@ function Conversation({ project, expanded, onExpand }: ChatProps) {
     el.scrollTop = el.scrollHeight;
   };
   const lastUser = project.messages.findLast(m => m.role === 'user');
-  useLayoutEffect(latest, [project.id, project.messages[0]?.id, lastUser?.id]);
+  useLayoutEffect(latest, [id, lastUser?.id]);
+  useLayoutEffect(() => { if (!active) setStopping(false); }, [active]);
   useLayoutEffect(() => {
     const el = viewport.current!;
     const observer = new ResizeObserver(() => {
@@ -84,93 +100,146 @@ function Conversation({ project, expanded, onExpand }: ChatProps) {
     observer.observe(el.firstElementChild!);
     return () => observer.disconnect();
   }, []);
+
   const add = (files: File[]) => {
-    if (sending) return;
+    const draft = readDraft(id);
+    if (draft.sending) return;
     const ok: Attachment[] = [];
     let skipped = '';
     for (const f of files) {
-      if (pending.length + ok.length >= MAX_FILES) { skipped = `한 번에 ${MAX_FILES}개까지 올릴 수 있어요.`; break; }
-      if (f.size > MAX_BYTES) { skipped = `${f.name} 은(는) 25MB 를 넘어 올릴 수 없어요.`; continue; }
-      ok.push({ id: `${f.name}-${f.size}-${Math.random()}`, file: f });
+      if (draft.pending.length + ok.length >= MAX_FILES) { skipped = '한 번에 10개까지 첨부할 수 있어요.'; break; }
+      if (f.size > MAX_BYTES) { skipped = f.name + ': 25MB를 초과해 제외했어요.'; continue; }
+      ok.push({ id: crypto.randomUUID(), file: f });
     }
-    setNotice(skipped);
-    if (ok.length) setPending((p) => [...p, ...ok]);
+    updateDraft(id, { notice: skipped, pending: [...draft.pending, ...ok] });
   };
   const submit = async () => {
-    if ((!text.trim() && !pending.length) || busy) return;
-    setSending(true);
-    setNotice('');
+    const draft = readDraft(id);
+    if ((!draft.text.trim() && !draft.pending.length) || active || draft.sending) return;
+    updateDraft(id, { sending: true, notice: '' });
     try {
       const files: { name: string; path: string }[] = [];
-      for (const p of pending) files.push({ name: p.file.name, path: await saveAttachment(project.dir, p.file) });
-      setPending([]);
-      const t = text.trim();
-      setText('');
-      void send(project.id, t, { files });
+      for (const p of draft.pending) files.push({ name: p.file.name, path: await saveAttachment(project.dir, p.file) });
+      const state = useStore.getState();
+      const target = state.data.projects.find(p => p.id === project.id);
+      if (!target || currentDraftId(target) !== id || state.running.includes(project.id)) {
+        if (readDraft(id).sending) updateDraft(id, { sending: false, notice: '대화가 바뀌어 전송하지 않았어요. 초안을 확인해 주세요.' });
+        return;
+      }
+      clearDraft(id);
+      void send(project.id, draft.text.trim(), { files });
     } catch (e) {
-      setNotice(`파일을 저장하지 못했어요: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      setSending(false);
+      if (readDraft(id).sending) updateDraft(id, { sending: false, notice: '파일을 저장하지 못했어요: ' + (e instanceof Error ? e.message : String(e)) });
     }
   };
   const empty = project.messages.length === 0;
   const count = (project.history?.length ?? 0) + (empty ? 0 : 1);
-
+  const interruption = busy ? undefined : lastInterruption(project);
+  const closeList = () => { setList(false); listBtn.current?.focus(); };
+  const collapsed = !!onExpand && !expanded;
+  const [seen, setSeen] = useState(active ? undefined : last?.id);
+  useLayoutEffect(() => {
+    if (!collapsed && !active) setSeen(last?.id);
+  }, [collapsed, active, last?.id]);
+  useEffect(() => {
+    if (!removing) return;
+    const cancel = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setRemoving(null);
+      listBtn.current?.focus();
+    };
+    document.addEventListener('keydown', cancel, true);
+    return () => document.removeEventListener('keydown', cancel, true);
+  }, [removing]);
+  const draftEmpty = !text && !pending.length;
+  const recover = () => {
+    if (!draftEmpty || !lastUser) return;
+    updateDraft(id, { text: interruption === 'stopped' ? '중단한 작업을 이어서 진행해줘.' : lastUser.text });
+    field.current?.focus();
+  };
   return (
-    <section
-      className={`chat ${over ? 'dropping' : ''}`}
-      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(!sending); } }}
-      onDragLeave={(e) => { if (e.currentTarget === e.target) setOver(false); }}
-      onDrop={(e) => { e.preventDefault(); setOver(false); add([...e.dataTransfer.files]); }}
+    <section className={`chat ${over ? 'dropping' : ''}`} aria-label="대화"
+      onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(!sending); } }}
+      onDragLeave={e => { if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setOver(false); }}
+      onDrop={e => { e.preventDefault(); setOver(false); add([...e.dataTransfer.files]); }}
     >
       <header className="panehead">
         {onExpand ? (
-          <button className="expand-chat" aria-expanded={expanded} aria-controls="transcript" onClick={onExpand}>
+          <button className="expand-chat" aria-label={expanded ? '작업 화면으로' : '대화 보기'} aria-expanded={expanded} aria-controls="transcript" onClick={onExpand}>
             <ChevronIcon />{expanded ? '작업 화면으로' : '대화 보기'}
+            {collapsed && !busy && <span className="fold-status" role="status">
+              {interruption === 'stopped' ? '중지됨' : interruption === 'failed' ? '오류 확인' : last?.role === 'assistant' && last.id !== seen ? '새 답변' : ''}
+            </span>}
           </button>
         ) : <b>대화</b>}
         <span className="panetools">
-          <span ref={listBtn} className="anchor">
-            <IconButton label={`대화 목록 (${count})`} onClick={() => { if (!sending) setList((v) => !v); }}><ListIcon /></IconButton>
-          </span>
-          <IconButton label="새 대화" onClick={() => { if (!empty && !busy) newChat(project.id); }}><PlusIcon /></IconButton>
+          <button ref={listBtn} className="iconbtn" aria-label={`대화 목록 (${count})`} aria-expanded={list} title="대화 목록"
+            disabled={sending} onClick={() => setList(v => !v)}><ListIcon /></button>
+          <button className="iconbtn" aria-label="새 대화" title={busy ? '작업이 끝나면 새 대화를 열 수 있어요' : '새 대화'}
+            disabled={empty || busy} onClick={() => { newChat(project.id); field.current?.focus(); }}><PlusIcon /></button>
         </span>
       </header>
-      {list && listBtn.current && <ChatList project={project} anchor={listBtn.current} close={() => setList(false)} />}
-      <div id="transcript" className="msgs" ref={viewport} onScroll={({ currentTarget: el }) => {
-        following.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
-        setAway(!following.current);
-      }}>
+      {list && listBtn.current && <ChatList project={project} busy={busy} anchor={listBtn.current} close={closeList}
+        select={chatId => { openChat(project.id, chatId); closeList(); if (collapsed) onExpand(); }}
+        remove={chat => { closeList(); setRemoving(chat); }} />}
+      {removing && <Confirm ask={{
+        message: `‘${removing.title}’ 대화와 작성 중인 초안을 삭제할까요? 이 작업은 되돌릴 수 없어요.`,
+        yes: '대화 삭제',
+        onYes: () => { if (!busy) deleteChat(project.id, removing.id); },
+      }} close={() => { setRemoving(null); listBtn.current?.focus(); }} />}
+      <div id="transcript" className="msgs" ref={viewport} role="log" aria-label="메시지" aria-live="polite" aria-relevant="additions"
+        onScroll={({ currentTarget: el }) => {
+          if (!el.clientHeight) return;
+          following.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
+          setAway(!following.current);
+        }}>
         <div className="thread">
-        {empty && <p className="empty">요청을 적어 시작하세요. 파일이나 그림은 끌어다 놓거나 붙여넣을 수 있어요.</p>}
-        {project.messages.map((m) => (
-          <div key={m.id} className={`msg ${m.role}`}>
-            {m.role === 'assistant' ? <Answer text={m.text} /> : m.text}
-            {m.files && m.files.length > 0 && <div className="msgfiles">{m.files.map((f) => <span key={f.path} className="filechip" title={f.path}>{f.name}</span>)}</div>}
-          </div>
-        ))}
+          {empty && <div className="empty">
+            <strong>새 대화</strong>
+            <p>세션의 파일은 그대로 두고 대화만 새로 시작해요.</p>
+            {!!project.history?.length && <button onClick={() => setList(true)}>지난 대화 보기<ChevronIcon /></button>}
+          </div>}
+          {project.messages.map(m => (
+            <div key={m.id} className={`msg ${m.role}`} role="group" aria-label={m.role === 'user' ? '내 메시지' : '답변'}>
+              {m.role === 'user' ? m.text : m === last && interruption === 'failed'
+                ? <p className="failure" role="alert">{m.text.slice(4)}</p>
+                : <Answer text={m.text} summary={active && m === last} />}
+              {!!m.files?.length && <div className="msgfiles">{m.files.map(f => <span key={f.path} className="filechip" title={f.path}><ClipIcon />{f.name}</span>)}</div>}
+            </div>
+          ))}
+          {interruption && <div className="chat-interrupted" role="status">
+            <span>{interruption === 'stopped' ? '작업을 중지했어요.' : '요청을 완료하지 못했어요.'}</span>
+            {draftEmpty && (interruption === 'stopped' || (lastUser && !lastUser.files?.length && !lastUser.text.includes('••••'))) &&
+              <button onClick={recover}>{interruption === 'stopped' ? '이어서 요청 작성' : '요청 수정'}</button>}
+          </div>}
+          {!busy && !interruption && project.suggestions.length > 0 && (
+            <div className="suggest" role="group" aria-label="추천 요청">
+              {project.suggestions.map((s, i) => (
+                <button key={i} className="chip" title="이 요청 보내기" onClick={() => void send(project.id, s)}>{s}<ChevronIcon /></button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
-      {away && <button className="jump" onClick={latest}>최신 메시지로</button>}
-      {!busy && project.suggestions.length > 0 && (
-        <div className="suggest">
-          {project.suggestions.map((s) => (
-            <button key={s} className="chip" onClick={() => void send(project.id, s)}>{s}</button>
-          ))}
-        </div>
-      )}
-      {notice && <p className="notice" role="alert">{notice}</p>}
+      {away && <button className="jump" onClick={latest}>최신 메시지로<ChevronIcon /></button>}
+      {notice && <div className="notice" role="alert"><span>{notice}</span>
+        <button className="iconbtn" aria-label="알림 닫기" onClick={() => updateDraft(id, { notice: '' })}><CloseIcon /></button>
+      </div>}
       <Composer
+        fieldRef={field}
         value={text}
-        onChange={setText}
+        onChange={value => updateDraft(id, { text: value })}
         active={active}
+        progress={active ? progressLabel(project) : undefined}
+        stopping={stopping}
         sending={sending}
         provider={agents[settings.provider]?.installed ? providerName(settings.provider) : '미리보기'}
         attachments={pending}
         onFiles={add}
-        onRemove={(id) => setPending((items) => items.filter((item) => item.id !== id))}
+        onRemove={fileId => updateDraft(id, { pending: pending.filter(item => item.id !== fileId) })}
         onSend={submit}
-        onStop={() => stop(project.id)}
+        onStop={() => { setStopping(true); stop(project.id); }}
       />
     </section>
   );
