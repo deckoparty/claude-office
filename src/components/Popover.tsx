@@ -1,37 +1,75 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
-/**
- * 앱 안에서 직접 그리는 떠 있는 상자. 윈도우 기본 목록 대신 쓴다.
- * 기준 요소 아래(공간이 모자라면 위)에 화면 고정 위치로 놓아 부모의 overflow 에 잘리지 않는다.
- */
-export function Popover({ anchor, onClose, children, align = 'left', minWidth }: { anchor: HTMLElement; onClose: () => void; children: ReactNode; align?: 'left' | 'right'; minWidth?: number }) {
+/** Keep a nested panel by its trigger, including window resizing and list updates. */
+export function Popover({ anchor, onClose, children, align = 'left', minWidth, focusWithin = false }: {
+  anchor: HTMLElement; onClose: () => void; children: ReactNode; align?: 'left' | 'right'; minWidth?: number; focusWithin?: boolean;
+}) {
   const box = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
 
   useLayoutEffect(() => {
-    const a = anchor.getBoundingClientRect();
-    const b = box.current?.getBoundingClientRect();
-    const w = b?.width ?? 0, h = b?.height ?? 0;
-    let left = align === 'right' ? a.right - w : a.left;
-    left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
-    let top = a.bottom + 6;
-    if (top + h > window.innerHeight - 8) top = Math.max(8, a.top - h - 6);
-    setPos({ left, top });
-  }, [anchor, align, children]);
+    const popup = box.current;
+    if (!popup) return;
+    const place = () => {
+      const a = anchor.getBoundingClientRect();
+      const w = popup.offsetWidth;
+      const naturalHeight = Math.min(320, popup.scrollHeight + 2);
+      const below = window.innerHeight - a.bottom - 14;
+      const above = a.top - 14;
+      const up = below < naturalHeight && above > below;
+      const height = Math.max(0, Math.min(320, up ? above : below));
+      const left = Math.max(8, Math.min(align === 'right' ? a.right - w : a.left, window.innerWidth - w - 8));
+      const top = up ? Math.max(8, a.top - Math.min(height, naturalHeight) - 6) : a.bottom + 6;
+      const width = Math.min(Math.max(0, window.innerWidth - 16), Math.max(minWidth ?? 0, anchor.offsetWidth));
+      setPos(current => current?.left === left && current.top === top && current.width === width && current.height === height
+        ? current : { left, top, width, height });
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(anchor);
+    ro.observe(popup);
+    const content = popup.firstElementChild;
+    if (content) ro.observe(content);
+    window.addEventListener('resize', place);
+    return () => { ro.disconnect(); window.removeEventListener('resize', place); };
+  }, [anchor, align, minWidth]);
+
+  const placed = !!pos;
+  useLayoutEffect(() => {
+    const popup = box.current;
+    if (!placed || !focusWithin || !popup || popup.contains(document.activeElement)) return;
+    const first = popup.querySelector<HTMLElement>('[aria-current="true"], button:not([disabled]), a[href], input:not([disabled])');
+    // Prefer the current session, without changing Select's own arrow-key mode.
+    (popup.querySelector<HTMLElement>('[aria-current="true"]') ?? first ?? popup).focus();
+  }, [placed, focusWithin]);
 
   useEffect(() => {
-    const down = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node) && !anchor.contains(e.target as Node)) onClose();
+    const outside = (target: EventTarget | null) => target instanceof Node && !box.current?.contains(target) && !anchor.contains(target);
+    const down = (e: PointerEvent) => { if (outside(e.target)) onClose(); };
+    const focus = (e: FocusEvent) => { if (focusWithin && outside(e.target)) onClose(); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
+      const active = document.activeElement;
+      if (document.querySelectorAll('.popover').length > 1 && active && outside(active)) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      onClose();
+      if (anchor.isConnected) anchor.focus();
     };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
-    document.addEventListener('mousedown', down);
+    document.addEventListener('pointerdown', down);
+    document.addEventListener('focusin', focus);
     document.addEventListener('keydown', key, true);
-    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key, true); };
-  }, [anchor, onClose]);
+    return () => {
+      document.removeEventListener('pointerdown', down);
+      document.removeEventListener('focusin', focus);
+      document.removeEventListener('keydown', key, true);
+    };
+  }, [anchor, onClose, focusWithin]);
 
   return (
-    <div ref={box} className="popover" style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, minWidth: Math.max(minWidth ?? 0, anchor.offsetWidth), visibility: pos ? 'visible' : 'hidden' }}>
-      {children}
-    </div>
+    <div ref={box} className="popover" tabIndex={focusWithin ? -1 : undefined} style={{
+      left: pos?.left ?? 0, top: pos?.top ?? 0, minWidth: pos?.width ?? minWidth, maxHeight: pos?.height,
+      visibility: placed ? 'visible' : 'hidden',
+    }}>{children}</div>
   );
 }

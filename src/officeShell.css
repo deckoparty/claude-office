@@ -1,0 +1,53 @@
+.shell-context, .shell-modal { display: contents; }
+
+.shell .modal.office-settings {
+  --settings-pad: 24px;
+  width: min(680px, 100%);
+  height: min(438px, calc(100dvh - 40px));
+  max-height: calc(100dvh - 24px);
+  grid-template-columns: 144px minmax(0, 1fr);
+}
+.office-settings .setnav h3 { padding-bottom: 18px; font-size: 16px; font-weight: 660; }
+.office-settings .setnav { padding: 18px 10px; }
+.office-settings .setbody { padding: 0; min-height: 0; overflow: hidden; gap: 0; }
+.office-settings .settings-panel {
+  display: grid;
+  align-content: start;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--settings-pad);
+  flex: 1;
+}
+.office-settings .settings-panel h4 { margin-bottom: 6px; font-weight: 650; font-size: 16px; }
+.office-settings .settings-footer {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid var(--hair);
+  padding: 10px var(--settings-pad);
+}
+.office-settings .settings-footer button { min-height: 34px; }
+.office-settings .themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.office-settings .theme { min-width: 0; padding: 8px; gap: 7px; }
+.office-settings .theme .swatch {
+  height: 48px;
+  grid-template-columns: 1fr 1.8fr;
+  border: 0;
+}
+.office-settings .theme .swatch i { border-radius: 3px; }
+.office-settings .theme.system .swatch { background: #e8e6dc; }
+.office-settings .theme.system .swatch i:first-child { background: #faf9f5; }
+.office-settings .theme.system .swatch i:nth-child(2) { background: #30302e; }
+.office-settings .theme-name { font-size: 13px; white-space: nowrap; font-weight: 610; }
+.office-settings .settings-detail { color: var(--dim); margin-top: 7px; font-size: 13px; }
+.office-settings .settings-panel :focus-visible,
+.office-settings .setnav :focus-visible { outline-offset: -2px; }
+@media (max-width: 759px) {
+  .shell .modal.office-settings {
+    --settings-pad: 14px;
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: auto minmax(0,1fr);
+  }
+  .office-settings .setnav { padding: 6px; }
+  .office-settings .settings-footer { padding-top: 8px; padding-bottom: 8px; }
+}

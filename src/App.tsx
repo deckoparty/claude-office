@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from './store';
 import { UsageBar } from './components/UsageBar';
 import { Chat } from './components/Chat';
 import { Progress } from './components/Progress';
 import { Home } from './components/Home';
-import { Settings } from './components/Settings';
+import { Settings, type ColorMode } from './components/Settings';
 import { NewSessionDialog } from './components/NewSession';
 import { Confirm, type Ask } from './components/Confirm';
 import { AskDialog } from './components/AskDialog';
@@ -13,6 +13,7 @@ import { FolderIcon, IconButton, PlusIcon, TrashIcon } from './components/Icons'
 import { Popover } from './components/Popover';
 import { TitleBar } from './components/TitleBar';
 import { inTauri, openPath } from './lib/bridge';
+import './officeShell.css';
 
 function useNarrow(query: string) {
   const [media] = useState(() => window.matchMedia(query));
@@ -25,12 +26,69 @@ function useNarrow(query: string) {
   return matches;
 }
 
+const themeKey = 'co-theme-v2';
+function restoreTheme(): ColorMode {
+  try {
+    const saved = localStorage.getItem(themeKey);
+    if (saved === 'dark' || saved === 'light' || saved === 'system') return saved;
+  } catch { /* Appearance is still usable when storage is unavailable. */ }
+  return 'dark';
+}
+
+const focusables = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function ModalScope({ children, close, restore }: { children: ReactNode; close: () => void; restore: HTMLElement | null }) {
+  const box = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const root = box.current;
+    const dialog = root?.querySelector<HTMLElement>('[role="dialog"], [role="alertdialog"], .modal');
+    if (!root || !dialog) return;
+    // Keep the existing per-dialog role and autofocus. The rest of the shell is inert.
+    dialog.setAttribute('aria-modal', 'true');
+    if (!dialog.hasAttribute('role')) dialog.setAttribute('role', 'dialog');
+    if (!dialog.hasAttribute('aria-label') && !dialog.hasAttribute('aria-labelledby')) {
+      dialog.setAttribute('aria-label', dialog.querySelector('h3')?.textContent || '대화 상자');
+    }
+    dialog.tabIndex = -1;
+    if (!root.contains(document.activeElement)) (root.querySelector<HTMLElement>('[data-modal-focus]') ?? dialog).focus();
+    return () => {
+      // The old trigger can disappear if creating or switching a session.
+      queueMicrotask(() => {
+        if (document.querySelector('.shell-modal')) return;
+        if (restore?.isConnected && restore.getClientRects().length) restore.focus();
+        else document.querySelector<HTMLElement>('.titlebar button')?.focus();
+      });
+    };
+  }, [restore]);
+
+  return <div className="shell-modal" ref={box} onKeyDown={event => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const controls = Array.from(box.current?.querySelectorAll<HTMLElement>(focusables) ?? []).filter(el =>
+      el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert], [hidden]') &&
+      el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+    const active = document.activeElement;
+    if (!controls.length) { event.preventDefault(); return; }
+    const edge = event.shiftKey ? controls.at(-1)! : controls[0];
+    const limit = event.shiftKey ? controls[0] : controls.at(-1);
+    if (active === limit || !controls.some(el => el === active)) { event.preventDefault(); edge.focus(); }
+  }}>{children}</div>;
+}
+
 export default function App() {
-  const { ready, init, data, running, view, activeId, goHome, openSession, deleteSession, renameSession, browserFocus } = useStore();
+  const { ready, init, data, running, view, activeId, goHome, openSession, deleteSession, renameSession, browserFocus, dismissAsk } = useStore();
   const [newIn, setNewIn] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
-  const [theme, setTheme] = useState(() => localStorage.getItem('co-theme-v2') ?? 'dark');
+  const [theme, setTheme] = useState<ColorMode>(restoreTheme);
+  const lastShellFocus = useRef<HTMLElement | null>(null);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const [sessions, setSessions] = useState<HTMLElement | null>(null);
   const [rail, setRail] = useState<boolean | null>(null);
@@ -39,9 +97,13 @@ export default function App() {
   const phone = useNarrow('(width < 760px)');
   const chatOpen = phone && expanded;
 
+  const systemDark = useNarrow('(prefers-color-scheme: dark)');
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
+    document.documentElement.style.colorScheme = document.documentElement.dataset.theme;
+  }, [theme, systemDark]);
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem('co-theme-v2', theme);
+    try { localStorage.setItem(themeKey, theme); } catch { /* Optional persistence. */ }
   }, [theme]);
   useEffect(() => { void init(); }, [init]);
   useEffect(() => { setSessions(null); setMenu(null); setExpanded(false); }, [activeId, view, compact, phone]);
@@ -55,15 +117,23 @@ export default function App() {
   const inWork = view === 'work' && !!project;
   const docked = !compact && (rail ?? today.length > 1);
   const panelOpen = docked || !!sessions;
-  const overlay = !!(settings || newIn || ask || project?.ask?.length || menu || sessions);
+  // Do not interrupt a user dialog with an agent's information prompt.
+  const modal = ask ? 'confirm' : newIn ? 'new' : settings ? 'settings' : inWork && project.ask?.length ? 'information' : null;
+  const overlay = !!(modal || menu || sessions);
+  const closeModal = () => {
+    if (modal === 'confirm') setAsk(null);
+    if (modal === 'new') setNewIn(null);
+    if (modal === 'settings') setSettings(false);
+    if (modal === 'information' && project) dismissAsk(project.id);
+  };
   const sessionList = inWork && (
-    <aside className="sidebar" aria-label="오늘 작업">
+    <aside className="sidebar" id="work-sessions" aria-label="오늘 작업">
       <div className="grouphead"><span>오늘 작업</span>
         <IconButton label="새 세션" onClick={() => { setSessions(null); setNewIn(project.sectionId); }}><PlusIcon /></IconButton>
       </div>
       <div className="groups">
         {today.map((p) => (
-          <button key={p.id} className="proj" aria-current={p.id === project.id} onClick={() => { setSessions(null); openSession(p.id); }}>
+          <button key={p.id} className="proj" aria-current={p.id === project.id} onClick={() => { sessions?.focus(); setSessions(null); openSession(p.id); }}>
             <span>{p.name}</span>
             <small>{sectionName(p.sectionId)}{running.includes(p.id) && <span className="proj-running">작업 중</span>}</small>
           </button>
@@ -73,59 +143,65 @@ export default function App() {
   );
 
   return (
-    <div className="shell">
-      <TitleBar
-        onBack={inWork ? goHome : undefined}
-        onSettings={() => setSettings(true)}
-        navigation={inWork && <>
-          <button className="iconbtn" type="button" title="세션 목록" aria-label="세션 목록" aria-expanded={panelOpen}
-            onClick={e => compact ? setSessions(sessions ? null : e.currentTarget) : setRail(!docked)}>
-            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-              <rect x="2" y="3" width="16" height="14" rx="2.5" /><path d="M8 3v14" />
-            </svg>
-          </button>
-          {sessions && <Popover anchor={sessions} onClose={() => setSessions(null)}>{sessionList}</Popover>}
-          {!panelOpen && <IconButton label="새 세션" onClick={() => setNewIn(project.sectionId)}><PlusIcon /></IconButton>}
-        </>}
-        title={inWork && <>
-          <span className="tb-section">{sectionName(project.sectionId)}</span>
-          <EditableText key={project.id} as="h1" value={project.name} onSave={(v) => renameSession(project.id, v)} />
-          <button type="button" className="iconbtn" title="세션 관리" aria-label="세션 관리" aria-expanded={!!menu}
-            onClick={e => setMenu(menu ? null : e.currentTarget)}>
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-              <circle cx="2.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="13.5" cy="8" r="1.3"/>
-            </svg>
-          </button>
-          {menu && <Popover anchor={menu} onClose={() => setMenu(null)} align="right">
-            <div className="session-options">
-              {project.imported && <p className="path">{project.dir}</p>}
-              {inTauri && <button onClick={() => { setMenu(null); void openPath(project.dir); }}><FolderIcon />폴더 열기</button>}
-              <button className="danger" onClick={() => {
-                setMenu(null);
-                setAsk({ message: `'${project.name}' 세션을 목록에서 지울까요? 폴더의 파일은 남습니다.`, yes: '삭제', onYes: () => deleteSession(project.id) });
-              }}><TrashIcon />세션 삭제</button>
-            </div>
-          </Popover>}
-        </>}
-      />
+    <div className="shell" onFocusCapture={e => {
+      if (e.target instanceof HTMLElement && !e.target.closest('.shell-modal')) lastShellFocus.current = e.target;
+    }}>
+      <div className="shell-context" inert={modal ? true : undefined}>
+        <TitleBar
+          onBack={inWork ? goHome : undefined}
+          onSettings={() => { setSessions(null); setMenu(null); setSettings(true); }}
+          navigation={inWork && <>
+            <button className="iconbtn" type="button" title="세션 목록" aria-label="세션 목록" aria-expanded={panelOpen} aria-controls={panelOpen ? 'work-sessions' : undefined}
+              onClick={e => { setMenu(null); if (compact) setSessions(sessions ? null : e.currentTarget); else setRail(!docked); }}>
+              <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                <rect x="2" y="3" width="16" height="14" rx="2.5" /><path d="M8 3v14" />
+              </svg>
+            </button>
+            {sessions && <Popover anchor={sessions} focusWithin onClose={() => setSessions(null)}>{sessionList}</Popover>}
+            {!panelOpen && <IconButton label="새 세션" onClick={() => setNewIn(project.sectionId)}><PlusIcon /></IconButton>}
+          </>}
+          title={inWork && <>
+            <span className="tb-section">{sectionName(project.sectionId)}</span>
+            <EditableText key={project.id} as="h1" value={project.name} onSave={(v) => renameSession(project.id, v)} />
+            <button type="button" className="iconbtn" title="세션 관리" aria-label="세션 관리" aria-expanded={!!menu}
+              onClick={e => { setSessions(null); setMenu(menu ? null : e.currentTarget); }}>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <circle cx="2.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="13.5" cy="8" r="1.3"/>
+              </svg>
+            </button>
+            {menu && <Popover anchor={menu} focusWithin onClose={() => setMenu(null)} align="right">
+              <div className="session-options">
+                {project.imported && <p className="path">{project.dir}</p>}
+                {inTauri && <button onClick={() => { menu.focus(); setMenu(null); void openPath(project.dir); }}><FolderIcon />폴더 열기</button>}
+                <button className="danger" onClick={() => {
+                  menu.focus(); setMenu(null);
+                  setAsk({ message: `'${project.name}' 세션을 목록에서 지울까요? 폴더의 파일은 남습니다.`, yes: '삭제', onYes: () => deleteSession(project.id) });
+                }}><TrashIcon />세션 삭제</button>
+              </div>
+            </Popover>}
+          </>}
+        />
 
-      {inWork ? (
-        <div className={`app${docked ? ' with-rail' : ''}${phone ? chatOpen ? ' chat-expanded' : ' chat-docked' : ''}`}>
-          {docked && sessionList}
-          <main className="center" hidden={chatOpen}>
-            <Progress key={project.id} project={project} hidden={chatOpen || overlay} />
-          </main>
-          <Chat project={project} expanded={chatOpen} onExpand={phone ? () => setExpanded(!expanded) : undefined} />
-        </div>
-      ) : (
-        <Home onNew={setNewIn} onAsk={setAsk} />
-      )}
+        {inWork ? (
+          <div className={`app${docked ? ' with-rail' : ''}${phone ? chatOpen ? ' chat-expanded' : ' chat-docked' : ''}`}>
+            {docked && sessionList}
+            <main className="center" hidden={chatOpen}>
+              <Progress key={project.id} project={project} hidden={chatOpen || overlay} />
+            </main>
+            <Chat project={project} expanded={chatOpen} onExpand={phone ? () => setExpanded(!expanded) : undefined} />
+          </div>
+        ) : (
+          <Home onNew={setNewIn} onAsk={setAsk} />
+        )}
 
-      <UsageBar />
-      {settings && <Settings close={() => setSettings(false)} theme={theme} setTheme={setTheme} />}
-      {inWork && project.ask?.length ? <AskDialog key={`${project.id}:${project.ask.map((f) => f.label).join('|')}`} project={project} /> : null}
-      {ask && <Confirm ask={ask} close={() => setAsk(null)} />}
-      {newIn && <NewSessionDialog sectionId={newIn} close={() => setNewIn(null)} />}
+        <UsageBar />
+      </div>
+      {modal && <ModalScope key={modal} close={closeModal} restore={lastShellFocus.current}>
+        {modal === 'settings' && <Settings close={closeModal} theme={theme} setTheme={setTheme} />}
+        {modal === 'information' && project && <AskDialog key={`${project.id}:${project.ask?.map(f => f.label).join('|')}`} project={project} />}
+        {modal === 'confirm' && ask && <Confirm ask={ask} close={closeModal} />}
+        {modal === 'new' && newIn && <NewSessionDialog sectionId={newIn} close={closeModal} />}
+      </ModalScope>}
     </div>
   );
 }
