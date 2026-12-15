@@ -1,0 +1,45 @@
+.stage-page, .stage-notice, .stage-image, .stage-code, .stage-deck {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+}
+.stage-page { width: 100%; background: white; color-scheme: light; }
+.stage-notice {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; padding: 24px; color: var(--dim); text-align: center; font-size: 13px;
+}
+.stage-notice strong { color: var(--text); overflow-wrap: anywhere; }
+.stage-notice small { color: var(--faint); margin-bottom: 12px; }
+.stage-image, .stage-deck { background: var(--sunk); padding: clamp(12px, 4cqi, 32px); }
+.stage-image { display: flex; align-items: center; justify-content: center; }
+.stage-image img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.stage-deck {
+  display: grid; grid-template-rows: minmax(0,1fr) auto; min-height: 0; gap: 18px;
+  grid-template-columns: minmax(0,1fr);
+}
+.stage-deck > svg { width: 100%; height: 100%; }
+.stage-slide-text {
+  display: flex; flex-direction: column; height: 100%; white-space: pre-wrap; line-height: 1.16;
+  font-family: var(--ui); word-break: normal; overflow-wrap: anywhere; padding: 2px 6px;
+}
+.stage-pages { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.stage-pages button { width: 34px; height: 34px; padding: 0; border-color: var(--hair); display: grid; place-items: center; }
+.stage-pages button:first-child svg { transform: rotate(180deg); }
+.stage-pages span { color: var(--dim); font-variant-numeric: tabular-nums; font-size: 13px; }
+.stage-code {
+  overflow: auto; padding: 18px 0; background: var(--bg); font: 13px/1.75 var(--mono);
+  white-space: pre; tab-size: 2; color: var(--text);
+}
+pre.stage-code { padding-inline: 18px; }
+.code-line { display: flex; min-width: 100%; width: max-content; }
+.code-line[data-changed="true"] { background: color-mix(in srgb, var(--ok) 10%, transparent); }
+.code-line code { padding-right: 20px; font: inherit; }
+.line-no {
+  flex: none; text-align: right; width: 6.8ch; padding-right: 2ch;
+  font-variant-numeric: tabular-nums; color: var(--faint); user-select: none;
+}
+.line-comment { color: var(--dim); }
+.line-string { color: var(--ok); }
+.line-keyword { color: color-mix(in srgb, var(--accent) 82%, var(--text)); }

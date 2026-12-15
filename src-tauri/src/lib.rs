@@ -1,6 +1,6 @@
 use serde::Serialize;
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -118,6 +118,9 @@ fn walk(root: &Path, dir: &Path, depth: u32, out: &mut Vec<Entry>) {
             continue;
         }
         let Ok(meta) = e.metadata() else { continue };
+        if meta.is_symlink() || (!meta.is_file() && !meta.is_dir()) {
+            continue;
+        }
         let rel = e.path().strip_prefix(root).unwrap_or(&e.path()).to_string_lossy().replace('\\', "/");
         let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
         out.push(Entry { path: rel, is_dir: meta.is_dir(), size: meta.len(), modified });
@@ -135,15 +138,26 @@ fn list_files(app: tauri::AppHandle, project: String) -> Result<Vec<Entry>, Stri
     Ok(out)
 }
 
-#[tauri::command]
-fn read_text(app: tauri::AppHandle, project: String, path: String) -> Result<String, String> {
-    let root = project_dir(&app, &project)?;
-    let f = safe_join(&root, &path)?;
-    let meta = std::fs::metadata(&f).map_err(|e| e.to_string())?;
-    if meta.len() > 400_000 {
+/// Resolve links before automatically previewing a file. Never follow an alias out of the session.
+fn preview_bytes(root: &Path, path: &str, limit: u64) -> Result<Vec<u8>, String> {
+    let base = root.canonicalize().map_err(|e| e.to_string())?;
+    let expected = safe_join(&base, path)?;
+    let file = expected.canonicalize().map_err(|e| e.to_string())?;
+    if !file.starts_with(&base) || file != expected || !file.is_file() {
+        return Err("세션 안의 파일만 미리볼 수 있습니다.".into());
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(file).map_err(|e| e.to_string())?
+        .take(limit + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > limit {
         return Err("파일이 너무 커서 미리볼 수 없습니다.".into());
     }
-    let bytes = std::fs::read(&f).map_err(|e| e.to_string())?;
+    Ok(bytes)
+}
+
+#[tauri::command]
+fn read_text(app: tauri::AppHandle, project: String, path: String) -> Result<String, String> {
+    let bytes = preview_bytes(&project_dir(&app, &project)?, &path, 400_000)?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
@@ -181,7 +195,7 @@ fn save_attachment(app: tauri::AppHandle, project: String, name: String, data: S
     Ok(format!("attachments/{file}"))
 }
 
-/// 그림 파일을 data URL 로 읽는다 (미리보기용).
+/// 그림 및 PPTX 파일을 로컬 미리보기 전용 data URL 로 읽는다.
 #[tauri::command]
 fn read_data_url(app: tauri::AppHandle, project: String, path: String) -> Result<String, String> {
     use base64::Engine;
@@ -193,13 +207,11 @@ fn read_data_url(app: tauri::AppHandle, project: String, path: String) -> Result
         Some("gif") => "image/gif",
         Some("webp") => "image/webp",
         Some("svg") => "image/svg+xml",
-        _ => return Err("그림 파일이 아닙니다.".into()),
+        Some("pptx") => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        _ => return Err("지원하지 않는 미리보기 형식입니다.".into()),
     };
-    let meta = std::fs::metadata(&f).map_err(|e| e.to_string())?;
-    if meta.len() > 10 * 1024 * 1024 {
-        return Err("그림이 너무 커서 미리볼 수 없습니다.".into());
-    }
-    let bytes = std::fs::read(&f).map_err(|e| e.to_string())?;
+    let limit = if mime.starts_with("image/") { 10 } else { 25 };
+    let bytes = preview_bytes(&root, &path, limit * 1024 * 1024)?;
     Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
 
@@ -452,4 +464,29 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("Claude Office 를 시작하지 못했습니다");
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::preview_bytes;
+    use std::fs;
+
+    #[test]
+    fn previews_only_bounded_session_files() {
+        let root = std::env::temp_dir().join(format!("claude-office-preview-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let session = root.join("session");
+        fs::create_dir(&session).unwrap();
+        fs::write(root.join("outside.txt"), b"outside").unwrap();
+        fs::write(session.join("artifact.txt"), b"test").unwrap();
+        assert_eq!(preview_bytes(&session, "artifact.txt", 4).unwrap(), b"test");
+        assert!(preview_bytes(&session, "artifact.txt", 3).is_err());
+        assert!(preview_bytes(&session, "../outside.txt", 32).is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root.join("outside.txt"), session.join("alias.txt")).unwrap();
+            assert!(preview_bytes(&session, "alias.txt", 32).is_err());
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
 }
