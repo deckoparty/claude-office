@@ -4,10 +4,9 @@ import { previewKind } from '../lib/preview';
 import { followStage, navigationAt, resolveStage, stageFiles, type Navigation, type Surface } from '../lib/workStage';
 import { useStore } from '../store';
 import type { Project } from '../types';
-import { BrowserView } from './BrowserView';
 import { ChevronIcon, ListIcon } from './Icons';
 import { Popover } from './Popover';
-import { StagePreview } from './StagePreview';
+import { StageCanvas } from './StageCanvas';
 import './workStage.css';
 
 const label = {
@@ -75,9 +74,18 @@ function Sources({ files, current, failed, select }: {
   files: FileEntry[]; current: Surface; failed: boolean; select: (s: Surface) => void;
 }) {
   const [query, setQuery] = useState('');
+  const list = useRef<HTMLDivElement>(null);
   const visible = files.filter(f => f.path.toLowerCase().includes(query.trim().toLowerCase()));
   return (
-    <div className="stage-sources" role="group" aria-label="작업 화면">
+    <div className="stage-sources" ref={list} role="group" aria-label="작업 화면"
+      onKeyDown={e => {
+        if (e.nativeEvent.isComposing || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+        const items = Array.from(list.current?.querySelectorAll<HTMLElement>('input, button') ?? []);
+        const index = items.indexOf(e.target as HTMLElement);
+        if (index < 0) return;
+        e.preventDefault();
+        items[(index + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+      }}>
       <input type="search" autoFocus aria-label="파일 검색" placeholder="파일 검색" value={query}
         onChange={e => setQuery(e.target.value)}
         onKeyDown={e => {
@@ -95,7 +103,9 @@ function Sources({ files, current, failed, select }: {
           {visible.map(({ path }) => (
             <button key={path} title={path} aria-current={current.kind === 'file' && current.path === path}
               onClick={() => select({ kind: 'file', path })}>
-              <span>{path}</span><small>{label[previewKind(path)]}</small>
+              <span className="stage-choice-name">{path.split('/').pop()}
+                {path.includes('/') && <small>{path.slice(0, path.lastIndexOf('/'))}</small>}
+              </span><small>{label[previewKind(path)]}</small>
             </button>
           ))}
         </div>
@@ -145,14 +155,19 @@ export function WorkStage({ project, busy, hidden, journal }: Props) {
           {path && <span className="stage-file">{path.split('/').pop()}</span>}
           <ChevronIcon />
         </button>
-        <span className="stage-status" role="status">
+        <span className="stage-status" role="status" aria-atomic="true">
           {busy && <i />}{busy ? '작업 중' : project.activity.at(-1)?.kind === 'error' ? '중단됨' : ''}
         </span>
         {kind !== 'journal' && <button className="stage-action" title="작업 기록" aria-label="작업 기록"
           onClick={() => setPin({ kind: 'journal' })}><ListIcon /></button>}
         <button className="stage-action stage-pin" title={resume} aria-label={resume} aria-pressed={!!pin}
           onClick={() => setPin(pin ? null : current)}>
-          {pin ? '작업 따라가기' : (
+          {pin ? <>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
+              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 12a8 8 0 1 0 2.35-5.65L4 8.7M4 4v4.7h4.7" /><circle cx="12" cy="12" r="2" />
+            </svg><span>작업 따라가기</span>
+          </> : (
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M14 3l7 7-2 1-2-1-4 5-1 4-7-7 4-1 5-4-1-2 1-2ZM8.5 15.5 3 21" />
@@ -165,15 +180,8 @@ export function WorkStage({ project, busy, hidden, journal }: Props) {
           </Popover>
         )}
       </header>
-      {kind === 'journal' && journal}
-      {kind === 'browser' && !hidden && <BrowserView />}
-      {/* Keep a live site mounted while the user checks another surface. The
-          native browser is hidden by its own cleanup when another surface wins. */}
-      {(web && web !== path ? [web, path] : [path]).filter(Boolean).map(source => (
-        <div className="stage-frame" key={source} hidden={source !== path}>
-          <StagePreview project={project} path={source} files={files} busy={busy} />
-        </div>
-      ))}
+      <StageCanvas key={project.dir} project={project} files={files} busy={busy} hidden={hidden}
+        path={path} web={web} browser={kind === 'browser'} journal={journal} pinned={!!pin} />
     </section>
   );
 }

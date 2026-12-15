@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Project } from '../types';
 import { readDataUrl, readText, type FileEntry } from '../lib/bridge';
 import { changedLines, localPage, previewHead, previewKind, previewRevision } from '../lib/preview';
@@ -7,30 +7,48 @@ import { changedPage, readDeck, readSlide, type Deck } from '../lib/slides';
 import { ChevronIcon } from './Icons';
 import './stagePreview.css';
 
-interface Props { project: Project; path: string; files: FileEntry[]; busy: boolean }
+interface Props {
+  project: Project;
+  path: string;
+  files: FileEntry[];
+  busy: boolean;
+  pinned?: boolean;
+  onReady?: () => void;
+}
+type Page = { kind: 'document' | 'web'; body: string; revision: number };
 type Frame =
   | { kind: 'code'; body: string; changed?: ReturnType<typeof changedLines> }
-  | { kind: 'image' | 'document' | 'web'; body: string }
+  | { kind: 'image'; body: string }
+  | Page
   | { kind: 'slides'; deck: Deck; page: number };
 
 async function loadFrame(dir: string, path: string, files: FileEntry[]): Promise<Frame> {
   const kind = previewKind(path);
   if (!files.some(f => f.path === path && !f.is_dir) || kind === 'unsupported') throw new Error();
-  if (kind === 'image') return { kind, body: await readDataUrl(dir, path) };
+  if (kind === 'image') {
+    const body = await readDataUrl(dir, path);
+    const image = new Image();
+    image.src = body;
+    await image.decode();
+    return { kind, body };
+  }
   if (kind === 'slides') return { kind, deck: readDeck(await readDataUrl(dir, path)), page: 0 };
   const text = await readText(dir, path);
-  if (kind === 'web') return { kind, body: await localPage(text, path, files, p =>
+  if (kind === 'web') return { kind, revision: 0, body: await localPage(text, path, files, p =>
     previewKind(p) === 'image' ? readDataUrl(dir, p) : readText(dir, p)) };
-  if (kind === 'document') return { kind, body: previewHead + '<style>' + DOC_CSS + '</style>' + markdownToHtml(text) };
+  if (kind === 'document') return { kind, revision: 0, body: previewHead + '<style>' + DOC_CSS + '</style>' + markdownToHtml(text) };
   return { kind, body: text };
 }
 
-function nextFrame(prev: Frame | undefined, next: Frame): Frame {
+function nextFrame(prev: Frame | undefined, next: Frame, pinned: boolean): Frame {
+  if ((next.kind === 'web' || next.kind === 'document') && prev?.kind === next.kind) {
+    return prev.body === next.body ? prev : { ...next, revision: prev.revision + 1 };
+  }
   if (next.kind === 'code' && prev?.kind === 'code') {
     return next.body === prev.body ? prev : { ...next, changed: changedLines(prev.body, next.body) };
   }
   if (next.kind === 'slides' && prev?.kind === 'slides') {
-    return { ...next, page: changedPage(prev.deck, next.deck) ?? Math.min(prev.page, next.deck.paths.length - 1) };
+    return { ...next, page: (pinned ? undefined : changedPage(prev.deck, next.deck)) ?? Math.min(prev.page, next.deck.paths.length - 1) };
   }
   return next;
 }
@@ -45,15 +63,26 @@ function paintLine(line: string) {
   });
 }
 
-const Code = memo(function Code({ frame }: { frame: Extract<Frame, { kind: 'code' }> }) {
+const Code = memo(function Code({ frame, pinned }: { frame: Extract<Frame, { kind: 'code' }>; pinned: boolean }) {
+  const scroll = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLDivElement>(null);
   const lines = frame.body.split('\n');
   const { start = -1, end = -1 } = frame.changed ?? {};
-  useEffect(() => { first.current?.scrollIntoView({ block: 'center' }); }, [frame]);
+  useLayoutEffect(() => {
+    const line = first.current, box = scroll.current;
+    if (pinned || !line || !box) return;
+    // Do not move the whole workspace, or jump while the user is reading.
+    const delta = line.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    if (delta < 0 || delta + line.clientHeight > box.clientHeight) {
+      box.scrollTop += delta - (box.clientHeight - line.clientHeight) / 2;
+    }
+  }, [frame, pinned]);
   if (lines.length > 3000 || frame.body.length > 90000) return <pre className="stage-code">{frame.body}</pre>;
-  return <div className="stage-code" tabIndex={0} role="region" aria-label="코드 미리보기">
+  return <div ref={scroll} className="stage-code" tabIndex={0} role="region" aria-label="코드 미리보기">
     {lines.map((line, i) => <div className="code-line" key={i} ref={i === start ? first : null} data-changed={i >= start && i < end}>
-      <span className="line-no" aria-hidden="true">{i + 1}</span><code>{paintLine(line)}</code>
+      <span className="line-no" aria-hidden="true">{i + 1}</span>
+      {i === start && <span className="stage-edit-mark" role="img" aria-label={`${i + 1}행부터 변경됨`} title="최근 변경 위치" />}
+      <code>{paintLine(line)}</code>
     </div>)}
   </div>;
 });
@@ -63,7 +92,12 @@ const Slide = memo(function Slide({ deck, page, move }: { deck: Deck; page: numb
     try { return readSlide(deck, page); } catch { return null; }
   }, [deck, page]);
   const k = 960 / deck.width;
-  return <div className="stage-deck">
+  return <div className="stage-deck" role="region" tabIndex={0} aria-label="슬라이드 미리보기"
+    onKeyDown={e => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (step) { e.preventDefault(); move(Math.min(deck.paths.length - 1, Math.max(0, page + step))); }
+    }}>
     {slide?.layers.length ? <svg role="img" aria-label={`슬라이드 ${page + 1}`} viewBox={`0 0 960 ${deck.height * k}`}>
       <rect width="100%" height="100%" fill={slide.background} />
       {slide.layers.map((layer,i) => {
@@ -93,13 +127,34 @@ const Slide = memo(function Slide({ deck, page, move }: { deck: Deck; page: numb
   </div>;
 });
 
-function Preview({ project, path, files, busy }: Props) {
+/** A scriptless preview cannot communicate its load state or scroll position
+ * across the sandbox. Keep the previous document painted until its successor
+ * fires load, then exchange them atomically, without a second stage animation. */
+function PageView({ page, path, onReady }: { page: Page; path: string; onReady?: () => void }) {
+  const [painted, setPainted] = useState<Page>();
+  useLayoutEffect(() => { if (painted) onReady?.(); }, [painted, onReady]);
+  return <div className="stage-pages-buffer">
+    {(painted && painted !== page ? [painted, page] : [page]).map(item =>
+      <iframe key={item.revision} className="stage-page" sandbox="" referrerPolicy="no-referrer"
+        srcDoc={item.body} title={path} inert={item !== painted} aria-hidden={item !== painted}
+        onLoad={() => { if (item === page) setPainted(item); }} />)}
+  </div>;
+}
+
+function Preview({ project, path, files, busy, pinned = false, onReady }: Props) {
   const kind = previewKind(path);
   const revision = previewRevision(path, files);
   const [frame, setFrame] = useState<Frame>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const { dir } = project;
+  const keepPosition = useRef(pinned);
+  useLayoutEffect(() => { keepPosition.current = pinned; }, [pinned]);
+  useLayoutEffect(() => {
+    if (kind === 'unsupported' || (!frame && failed) || (frame && frame.kind !== 'web' && frame.kind !== 'document')) {
+      onReady?.();
+    }
+  }, [kind, frame, failed, onReady]);
   useEffect(() => {
     if (kind === 'unsupported') return;
     let dead = false;
@@ -109,7 +164,7 @@ function Preview({ project, path, files, busy }: Props) {
       try {
         const next = await loadFrame(dir, path, files);
         if (!dead) {
-          setFrame(current => nextFrame(current, next));
+          setFrame(current => nextFrame(current, next, keepPosition.current));
           setFailed(false);
         }
       } catch {
@@ -128,14 +183,18 @@ function Preview({ project, path, files, busy }: Props) {
     return <div className="stage-notice"><strong>{path.split('/').pop()}</strong>
       {size !== undefined && <small>{Math.ceil(size / 1024).toLocaleString()} KB</small>}이 파일은 미리볼 수 없어요.</div>;
   }
-  if (failed) return <div className="stage-notice" role="status">미리보기를 불러오지 못했어요.
-    <button onClick={() => { setRetry(r => r + 1); setFailed(false); }}>다시 시도</button></div>;
-  if (!frame) return <div role="status" className="stage-notice">파일을 여는 중…</div>;
-  if (frame.kind === 'code') return <Code frame={frame} />;
-  if (frame.kind === 'image') return <div className="stage-image"><img alt={path} src={frame.body} onError={() => setFailed(true)} /></div>;
-  if (frame.kind === 'slides') return <Slide deck={frame.deck} page={frame.page}
-    move={page => setFrame({ ...frame, page })} />;
-  return <iframe className="stage-page" sandbox="" referrerPolicy="no-referrer" srcDoc={frame.body} title={path} />;
+  const retryButton = <button onClick={() => { setRetry(r => r + 1); setFailed(false); }}>다시 시도</button>;
+  if (!frame) return failed
+    ? <div className="stage-notice" role="status">미리보기를 불러오지 못했어요.{retryButton}</div>
+    : null;
+  return <>
+    {frame.kind === 'code' ? <Code frame={frame} pinned={pinned} />
+      : frame.kind === 'image' ? <div className="stage-image"><img alt={path} src={frame.body} /></div>
+      : frame.kind === 'slides' ? <Slide deck={frame.deck} page={frame.page}
+        move={page => setFrame({ ...frame, page })} />
+      : <PageView page={frame} path={path} onReady={onReady} />}
+    {failed && <div className="stage-stale" role="status">갱신 실패 · 이전 화면{retryButton}</div>}
+  </>;
 }
 
 /** Reset synchronously on session/file switches. Same-file refreshes retain the last good frame. */
