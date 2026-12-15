@@ -1,0 +1,171 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { browserUrl, inTauri, listFiles, type FileEntry } from '../lib/bridge';
+import { previewKind } from '../lib/preview';
+import { followStage, navigationAt, resolveStage, stageFiles, type Navigation, type Surface } from '../lib/workStage';
+import { useStore } from '../store';
+import type { Project } from '../types';
+import { BrowserView } from './BrowserView';
+import { ChevronIcon, ListIcon } from './Icons';
+import { Popover } from './Popover';
+import { StagePreview } from './StagePreview';
+import './workStage.css';
+
+const label = {
+  browser: '브라우저', journal: '작업 기록', web: '웹 미리보기', slides: '프레젠테이션',
+  image: '이미지', document: '문서', code: '코드', unsupported: '파일',
+};
+
+function useStageFiles(project: Project, busy: boolean, inspecting: boolean) {
+  const [files, setFiles] = useState<FileEntry[]>([]);
+  const [failed, setFailed] = useState(false);
+  const edit = project.activity.findLast(a => a.tool === 'Write' || a.tool === 'Edit')?.id;
+  useEffect(() => {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      try {
+        const entries = await listFiles(project.dir);
+        if (stopped) return;
+        setFiles(stageFiles(entries));
+        setFailed(false);
+      } catch {
+        if (!stopped) setFailed(true); // Keep the last successful frame if the directory is briefly busy.
+      }
+      if (busy && !stopped) timer = setTimeout(refresh, 1300);
+    }
+    void refresh();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [project.dir, busy, edit, inspecting]);
+  return { files, failed };
+}
+
+/** The native WebView is shared. Existing pages are not activity in a newly
+ * opened session. Never follow ambiguous navigation from concurrent sessions. */
+function useNavigation(busy: boolean) {
+  const exclusive = useStore(s => s.running.length === 1);
+  const [page, setPage] = useState<Navigation | null>(null);
+  useEffect(() => {
+    if (!inTauri || !busy || !exclusive) return;
+    let last: string | undefined;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function observe() {
+      try {
+        const next = await browserUrl();
+        if (stopped) return;
+        if (last !== undefined && next !== last) setPage(navigationAt(next, Date.now()));
+        last = next;
+      } catch { /* Retry when the native view becomes available. */ }
+      if (!stopped) timer = setTimeout(observe, 850);
+    }
+    void observe();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [busy, exclusive]);
+  return busy && !exclusive ? null : page;
+}
+
+function Sources({ files, current, failed, select }: {
+  files: FileEntry[]; current: Surface; failed: boolean; select: (s: Surface | null) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const visible = files.filter(f => f.path.toLowerCase().includes(query.trim().toLowerCase()));
+  return (
+    <div className="stage-sources" role="group" aria-label="작업 화면">
+      <input type="search" autoFocus aria-label="파일 검색" placeholder="파일 검색" value={query}
+        onChange={e => setQuery(e.target.value)}
+        onKeyDown={e => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing && query.trim() && visible[0]) select({ kind: 'file', path: visible[0].path });
+        }} />
+      {!query && <>
+        <button onClick={() => select(null)}>작업 따라가기</button>
+        <button aria-current={current.kind === 'journal'} onClick={() => select({ kind: 'journal' })}>작업 기록</button>
+        {inTauri && <button aria-current={current.kind === 'browser'} onClick={() => select({ kind: 'browser' })}>브라우저</button>}
+      </>}
+      {failed && <p role="status">파일 목록을 갱신하지 못했어요.</p>}
+      {visible.length ? (
+        <div className="stage-choices">
+          {visible.map(({ path }) => (
+            <button key={path} title={path} aria-current={current.kind === 'file' && current.path === path}
+              onClick={() => select({ kind: 'file', path })}>
+              <span>{path}</span><small>{label[previewKind(path)]}</small>
+            </button>
+          ))}
+        </div>
+      ) : !failed && <p>{query ? '일치하는 파일이 없어요.' : '아직 파일이 없어요.'}</p>}
+    </div>
+  );
+}
+
+interface Props {
+  project: Project;
+  busy: boolean;
+  hidden?: boolean;
+  journal: ReactNode;
+}
+
+export function WorkStage({ project, busy, hidden, journal }: Props) {
+  const [menu, setMenu] = useState<HTMLButtonElement | null>(null);
+  const [pin, setPin] = useState<Surface | null>(null);
+  const { files, failed } = useStageFiles(project, busy, !!menu);
+  const navigation = useNavigation(busy);
+  const focus = useStore(s => s.browserFocus);
+  const previousFocus = useRef(focus);
+  useEffect(() => {
+    if (inTauri && previousFocus.current !== focus) {
+      setPin({ kind: 'browser' }); // Explicit link click from a chat or journal.
+      setMenu(null);
+    }
+    previousFocus.current = focus;
+  }, [focus]);
+  useEffect(() => { if (hidden) setMenu(null); }, [hidden]);
+
+  const auto = useMemo(() => followStage(project, files, navigation), [project, files, navigation]);
+  const current = resolveStage(auto, pin, files);
+  useEffect(() => { if (pin && pin !== current) setPin(null); }, [pin, current]);
+
+  const path = current.kind === 'file' ? current.path : '';
+  const kind = current.kind === 'file' ? previewKind(path) : current.kind;
+  const resume = pin ? '작업 따라가기' : '이 화면 고정';
+  const web = auto.kind === 'file' && previewKind(auto.path) === 'web' ? auto.path : '';
+  const closeMenu = () => { setMenu(null); menu?.focus(); };
+  return (
+    <section className="progress work-stage" aria-label="현재 작업" data-surface={kind}>
+      <header className="stage-bar">
+        <button className="stage-title" aria-label="작업 화면 선택" aria-expanded={!!menu} title={path || label[kind]}
+          onClick={e => setMenu(menu ? null : e.currentTarget)}>
+          <span className="stage-kind">{label[kind]}</span>
+          {path && <span className="stage-file">{path.split('/').pop()}</span>}
+          <ChevronIcon />
+        </button>
+        <span className="stage-status" role="status">
+          {busy && <i />}{busy ? '작업 중' : project.activity.at(-1)?.kind === 'error' ? '중단됨' : ''}
+        </span>
+        {kind !== 'journal' && <button className="stage-action" title="작업 기록" aria-label="작업 기록"
+          onClick={() => setPin({ kind: 'journal' })}><ListIcon /></button>}
+        <button className="stage-action stage-pin" title={resume} aria-label={resume} aria-pressed={!!pin}
+          onClick={() => setPin(pin ? null : current)}>
+          {pin ? '작업 따라가기' : (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M14 3l7 7-2 1-2-1-4 5-1 4-7-7 4-1 5-4-1-2 1-2ZM8.5 15.5 3 21" />
+            </svg>
+          )}
+        </button>
+        {menu && !hidden && (
+          <Popover anchor={menu} onClose={closeMenu}>
+            <Sources files={files} current={current} failed={failed} select={s => { setPin(s); closeMenu(); }} />
+          </Popover>
+        )}
+      </header>
+      {kind === 'journal' && journal}
+      {kind === 'browser' && !hidden && <BrowserView />}
+      {/* Keep a live site mounted while the user checks another surface. The
+          native browser is hidden by its own cleanup when another surface wins. */}
+      {(web && web !== path ? [web, path] : [path]).filter(Boolean).map(source => (
+        <div className="stage-frame" key={source} hidden={source !== path}>
+          <StagePreview project={project} path={source} files={files} busy={busy} />
+        </div>
+      ))}
+    </section>
+  );
+}

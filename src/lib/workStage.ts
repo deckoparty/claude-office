@@ -1,0 +1,109 @@
+import type { Activity, Project } from '../types';
+import type { FileEntry } from './bridge';
+import { previewKind } from './preview';
+
+/** The stage never interprets a command or opens a URL. It follows files the bridge
+ * actually listed, and navigation already observed in the embedded browser. */
+export type Surface = { kind: 'journal' } | { kind: 'browser' } | { kind: 'file'; path: string };
+export type Navigation = { at: number; local: boolean };
+type Session = Pick<Project, 'dir' | 'activity'>;
+const journal: Surface = { kind: 'journal' };
+const browser: Surface = { kind: 'browser' };
+const file = (path: string): Surface => ({ kind: 'file', path });
+const webSource = /\.(?:[cm]?[jt]sx?|css|less|s[ac]ss|vue|svelte|astro|html?)$/i;
+
+export function stageFiles(entries: FileEntry[]) {
+  return entries.filter(f => !f.is_dir).sort((a, b) => b.modified - a.modified || a.path.localeCompare(b.path));
+}
+
+// On Windows Claude frequently returns an absolute path, even for app-created
+// sessions whose root is relative to the app's data folder. Never guess by basename.
+function editPath(event: Activity, dir: string, paths: Map<string, string>) {
+  if (event.kind !== 'tool' || !['Write', 'Edit'].includes(event.tool ?? '') || !event.detail) return;
+  let path = event.detail.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+  if (path.split('/').includes('..')) return;
+  const root = dir.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  if (path.startsWith(root + '/')) path = path.slice(root.length + 1);
+  else if (root.startsWith('projects/') && /^(?:[a-z]:)?\//.test(path)) {
+    const pos = path.lastIndexOf('/' + root + '/');
+    if (pos >= 0) path = path.slice(pos + root.length + 2);
+  }
+  return paths.get(path);
+}
+
+function autoFile(path: string) {
+  return !/^(?:attachments\/|docs\/PROJECT\.md$)|(?:^|\/)(?:node_modules|target|dist|build|coverage|__pycache__)\//i.test(path)
+    && !/(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|~\$.*)$/i.test(path)
+    && previewKind(path) !== 'unsupported';
+}
+
+function webPage(path: string, previous: string | undefined, paths: Map<string, string>) {
+  if (previewKind(path) === 'web') return path;
+  if (!/\.(?:css|m?js)$/i.test(path) || /(?:^|\/)(?:scripts|server|tests?)\//i.test(path)) return;
+  // A static site can be nested in a session. Do not jump to another site's
+  // index when the agent edits a child stylesheet or script.
+  let dir = path.toLowerCase().split('/').slice(0, -1);
+  while (true) {
+    const prefix = dir.length ? dir.join('/') + '/' : '';
+    if (previous && previous.toLowerCase().startsWith(prefix) && !previous.slice(prefix.length).includes('/')) return previous;
+    const index = paths.get(prefix + 'index.html') ?? paths.get(prefix + 'index.htm');
+    if (index) return index;
+    if (!dir.length) return;
+    dir.pop();
+  }
+}
+
+export function currentRequest(activity: Activity[]) {
+  const req = activity.at(-1)?.req;
+  if (req) return activity.filter(a => a.req === req);
+  const start = activity.findLastIndex(a => a.kind === 'text' && a.label.startsWith('요청: '));
+  return activity.slice(Math.max(start, 0));
+}
+
+/** Most recent meaningful visual action wins. Auxiliary reads, delegate handoffs,
+ * tests and project bookkeeping must not constantly steal the main panel. */
+export function followStage(project: Session, files: FileEntry[], page: Navigation | null): Surface {
+  const request = currentRequest(project.activity);
+  if (!request.length || request.at(-1)?.kind === 'error') return journal;
+  const start = Date.parse(request[0].at);
+  const end = request.at(-1)?.kind === 'done' ? Date.parse(request.at(-1)!.at) : Infinity;
+  const navigation = page && page.at >= start ? page : null;
+  const paths = new Map(files.filter(f => autoFile(f.path)).map(f => [f.path.toLowerCase(), f.path]));
+  const edits = request.flatMap(event => {
+    const path = editPath(event, project.dir, paths);
+    return path ? [{ path, at: Date.parse(event.at) }] : [];
+  });
+  const edited = edits.at(-1);
+
+  // Some agents generate slides or images via shell scripts. Use the filesystem
+  // timestamp (seconds, not ms), never a command string or an earlier session's files.
+  const generated = files.find(f => {
+    const kind = previewKind(f.path);
+    return paths.has(f.path.toLowerCase()) && (kind === 'image' || kind === 'slides' || kind === 'web' ||
+      (kind === 'document' && /^output\//i.test(f.path))) &&
+      f.modified >= Math.floor(start / 1000) && f.modified <= Math.floor(end / 1000);
+  });
+  const generatedAt = generated ? generated.modified * 1000 : -Infinity;
+  if (navigation && (navigation.at >= Math.max(edited?.at ?? -Infinity, generatedAt) ||
+      (navigation.local && edited && webSource.test(edited.path) && generatedAt <= edited.at))) return browser;
+  if (generated && (!edited || generatedAt > edited.at)) return file(generated.path);
+  if (edited) {
+    const previous = edits.findLast(e => previewKind(e.path) === 'web')?.path;
+    return file(webPage(edited.path, previous, paths) ?? edited.path);
+  }
+  return journal;
+}
+
+export function resolveStage(auto: Surface, pin: Surface | null, files: FileEntry[]): Surface {
+  if (!pin || (pin.kind === 'file' && !files.some(f => f.path === pin.path))) return auto;
+  return pin;
+}
+
+/** Keep only the type of navigation, never addresses or query strings, in React state. */
+export function navigationAt(value: string, at: number): Navigation | null {
+  try {
+    const url = new URL(value);
+    if (!['http:', 'https:'].includes(url.protocol)) return null;
+    return { at, local: ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) };
+  } catch { return null; }
+}
