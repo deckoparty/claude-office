@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { Answer } from './Answer';
+import { useLayoutEffect, useEffect, useRef, useState } from 'react';
 import { chatOf, useStore } from '../store';
 import type { Project } from '../types';
 import { providerName } from '../lib/settings';
@@ -58,8 +59,26 @@ export function Chat({ project }: { project: Project }) {
   const listBtn = useRef<HTMLSpanElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const busy = running.includes(project.id) || sending;
-  const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [project.messages.length, project.messages.at(-1)?.text]);
+  const viewport = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  const [away, setAway] = useState(false);
+  const latest = () => {
+    following.current = true;
+    setAway(false);
+    const el = viewport.current!;
+    el.scrollTop = el.scrollHeight;
+  };
+  const lastUser = project.messages.findLast(m => m.role === 'user');
+  useLayoutEffect(latest, [project.id, project.messages[0]?.id, lastUser?.id]);
+  useLayoutEffect(() => {
+    const el = viewport.current!;
+    const observer = new ResizeObserver(() => {
+      if (following.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    observer.observe(el.firstElementChild!);
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => { setList(false); setPending([]); setNotice(''); }, [project.id]);
   useEffect(() => () => pending.forEach((p) => p.thumb && URL.revokeObjectURL(p.thumb)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -115,17 +134,22 @@ export function Chat({ project }: { project: Project }) {
         </span>
       </header>
       {list && listBtn.current && <ChatList project={project} anchor={listBtn.current} close={() => setList(false)} />}
-      <div className="msgs">
+      <div className="msgs" ref={viewport} onScroll={({ currentTarget: el }) => {
+        following.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
+        setAway(!following.current);
+      }}>
+        <div className="thread">
         {empty && <p className="empty">요청을 적어 시작하세요. 파일이나 그림은 끌어다 놓거나 붙여넣을 수 있어요.</p>}
         {project.messages.map((m) => (
           <div key={m.id} className={`msg ${m.role}`}>
-            {m.text}
+            {m.role === 'assistant' ? <Answer text={m.text} /> : m.text}
             {m.files && m.files.length > 0 && <div className="msgfiles">{m.files.map((f) => <span key={f.path} className="filechip" title={f.path}>{f.name}</span>)}</div>}
           </div>
         ))}
         {busy && <div className="msg working">작업 중…</div>}
-        <div ref={end} />
+        </div>
       </div>
+      {away && <button className="jump" onClick={latest}>최신 메시지로</button>}
       {!busy && project.suggestions.length > 0 && (
         <div className="suggest">
           {project.suggestions.map((s) => (
@@ -150,6 +174,8 @@ export function Chat({ project }: { project: Project }) {
           <input ref={picker} type="file" multiple hidden onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = ''; }} />
           <IconButton label="파일이나 그림 올리기" onClick={() => picker.current?.click()}><ClipIcon /></IconButton>
           <textarea
+            rows={1}
+            aria-label="메시지"
             value={text}
             placeholder={busy ? '작업 중… 끝나면 이어서 보낼 수 있어요' : '요청을 적고 Enter (줄바꿈은 Shift+Enter)'}
             onChange={(e) => setText(e.target.value)}

@@ -1,54 +1,33 @@
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+import MarkdownIt from 'markdown-it';
 
-function inline(s: string): string {
-  return esc(s)
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
-}
-
-/** 마크다운 → HTML (제목 · 목록 · 표 · 코드 · 굵게 · 링크). 문서 미리보기용의 작은 변환기. */
-export function markdownToHtml(src: string): string {
-  const lines = src.replace(/\r/g, '').split('\n');
-  const out: string[] = [];
-  let i = 0;
-  while (i < lines.length) {
-    const l = lines[i];
-    if (/^```/.test(l)) {
-      const buf: string[] = [];
-      for (i++; i < lines.length && !/^```/.test(lines[i]); i++) buf.push(lines[i]);
-      i++;
-      out.push(`<pre><code>${esc(buf.join('\n'))}</code></pre>`);
-    } else if (/^#{1,4}\s/.test(l)) {
-      const n = l.match(/^#+/)![0].length;
-      out.push(`<h${n}>${inline(l.replace(/^#+\s*/, ''))}</h${n}>`);
-      i++;
-    } else if (/^\s*\|/.test(l)) {
-      const rows: string[][] = [];
-      for (; i < lines.length && /^\s*\|/.test(lines[i]); i++) {
-        if (/^\s*\|[\s:|-]+\|?\s*$/.test(lines[i])) continue;
-        rows.push(lines[i].trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim()));
-      }
-      const [head, ...body] = rows;
-      out.push(`<table><thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
-    } else if (/^\s*([-*]|\d+\.)\s/.test(l)) {
-      const ordered = /^\s*\d+\./.test(l);
-      const items: string[] = [];
-      for (; i < lines.length && /^\s*([-*]|\d+\.)\s/.test(lines[i]); i++) items.push(`<li>${inline(lines[i].replace(/^\s*([-*]|\d+\.)\s+/, ''))}</li>`);
-      out.push(`<${ordered ? 'ol' : 'ul'}>${items.join('')}</${ordered ? 'ol' : 'ul'}>`);
-    } else if (/^>\s?/.test(l)) {
-      out.push(`<blockquote>${inline(l.replace(/^>\s?/, ''))}</blockquote>`);
-      i++;
-    } else if (l.trim() === '') {
-      i++;
-    } else {
-      const buf: string[] = [];
-      for (; i < lines.length && lines[i].trim() !== '' && !/^(#{1,4}\s|```|\s*\||\s*([-*]|\d+\.)\s|>)/.test(lines[i]); i++) buf.push(lines[i]);
-      out.push(`<p>${inline(buf.join(' '))}</p>`);
-    }
+function parser(chat: boolean) {
+  const md = new MarkdownIt({ html: false, breaks: chat, linkify: true });
+  md.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
+  md.validateLink = url => /^https?:\/\//i.test(url);
+  // 답변이나 문서를 읽기만 해도 외부 이미지 요청이 나가지 않게 한다.
+  md.renderer.rules.image = (tokens, i) => md.utils.escapeHtml(tokens[i].content || '이미지');
+  if (chat) {
+    const fence = md.renderer.rules.fence!;
+    md.renderer.rules.fence = (tokens, i, options, env, renderer) => {
+      const lang = md.utils.escapeHtml(tokens[i].info.trim().split(/\s+/)[0] || '코드');
+      return '<div class="snippet"><div class="snippet-head"><span>' + lang +
+        '</span><button type="button" data-copy>코드 복사</button></div>' +
+        fence(tokens, i, options, env, renderer) + '</div>';
+    };
+  } else {
+    md.renderer.rules.link_open = (tokens, i, options, _, renderer) => {
+      tokens[i].attrSet('target', '_blank');
+      tokens[i].attrSet('rel', 'noreferrer');
+      return renderer.renderToken(tokens, i, options);
+    };
   }
-  return out.join('\n');
+  return md;
 }
+
+const documentMd = parser(false);
+const chatMd = parser(true);
+export const markdownToHtml = (src: string) => documentMd.render(src);
+export const chatToHtml = (src: string) => chatMd.render(src);
 
 export const DOC_CSS = `body{font:15px/1.75 "Pretendard Variable",Pretendard,"Malgun Gothic",system-ui,sans-serif;color:#141413;background:#faf9f5;max-width:760px;margin:0 auto;padding:32px 28px 64px}
 h1,h2,h3,h4{font-family:"Source Serif 4","Noto Serif KR",Georgia,serif;font-weight:500;line-height:1.35;margin:1.6em 0 .5em}h1{font-size:28px;margin-top:0}h2{font-size:22px}h3{font-size:18px}

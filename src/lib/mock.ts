@@ -8,11 +8,19 @@ export async function mockChat(req: ChatRequest): Promise<void> {
       req.signal?.addEventListener('abort', () => (clearTimeout(t), rej(new Error('사용자가 작업을 중지했습니다.'))), { once: true });
     });
   req.onSession?.('mock-session');
+  if (/코드 예시|마크다운 예시/.test(req.prompt)) {
+    await wait(300);
+    req.onText?.(['## 완료한 작업 세기', '', '작업 목록에서 `done`이 참인 항목만 셉니다.', '',
+      '```ts', 'const tasks = [{ done: true }, { done: false }];',
+      'const count = tasks.filter(task => task.done).length;', '```', '',
+      '> 이 예시에서 **count**는 1입니다.'].join('\n'));
+    return;
+  }
   if (/로그인|계정/.test(req.prompt)) {
     req.onText?.('[[PHASE:plan]]\n(미리보기) 로그인 정보가 필요해요.\n[[ASK: 아이디 | 비밀번호!]]');
     return;
   }
-  req.onText?.('[[PHASE:plan]]\n(미리보기) 기획부터 시작할게요. 팀에 일을 나눌게요.');
+  req.onText?.('[[PHASE:plan]]\n요청을 **기획과 설계**로 나눠 정리할게요.');
   await wait(500);
   req.onDelegate?.({ id: 'a1', description: '기획자: 요구사항 정리' });
   req.onDelegate?.({ id: 'a2', description: '설계자: 구조 초안' });
@@ -27,7 +35,15 @@ export async function mockChat(req: ChatRequest): Promise<void> {
   req.onRateLimit?.({ kind: 'five_hour', status: 'allowed', utilization: 0.11 });
   req.onRateLimit?.({ kind: 'seven_day', status: 'allowed', utilization: 0.05 });
   req.onUsage?.({ inputTokens: 1200, outputTokens: 340, cacheTokens: 800, costUsd: 0.012 });
-  req.onText?.('기획을 마쳤어요. 다음으로 설계를 진행할까요?\n[[NEXT: 설계로 넘어가줘 | 기획을 더 다듬어줘]]');
+  req.onText?.([
+    '## 작업 계획', '',
+    '| 문서 | 확인할 내용 |', '| --- | --- |',
+    '| `01-PLAN.md` | 목표와 우선순위 |',
+    '| `02-DESIGN.md` | 화면 구성과 이동 순서 |', '',
+    '먼저 **핵심 기능 한 가지**를 정하면 첫 화면을 구체화할 수 있어요.', '',
+    '다음으로 설계를 진행할까요?',
+    '[[NEXT: 설계로 넘어가줘 | 기획을 더 다듬어줘]]',
+  ].join('\n'));
 }
 export const mockFiles = async (): Promise<FileEntry[]> => [
   { path: 'docs', is_dir: true, size: 0, modified: 100 },

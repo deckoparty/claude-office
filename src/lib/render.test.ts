@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildHtmlPreview, markdownToHtml } from './render';
+import { chatToHtml, buildHtmlPreview, markdownToHtml } from './render';
 import { buildGuide, roleForPhase } from './profiles';
 
 describe('markdownToHtml', () => {
@@ -9,6 +9,22 @@ describe('markdownToHtml', () => {
     expect(h).toContain('<li><strong>둘</strong></li>');
     expect(h).toContain('<th>a</th>');
     expect(h).toContain('&lt;b&gt;x&lt;/b&gt;');
+  });
+});
+
+describe('chatToHtml', () => {
+  it('중첩 목록과 줄바꿈을 보존하고 코드 안은 해석하지 않는다', () => {
+    const html = chatToHtml('1. 하나\n   - 둘\n\n가\n나\n\n```ts\n**그대로**\n```');
+    expect(html).toMatch(/<ol>[\s\S]*<ul>[\s\S]*둘/);
+    expect(html).toContain('가<br>');
+    expect(html).toContain('data-copy');
+    expect(html).toContain('**그대로**');
+  });
+
+  it.each([chatToHtml, markdownToHtml])('HTML, 위험한 링크, 자동 이미지 로드를 막는다', render => {
+    const html = render('<script>x</script> [x](javascript:alert) ![설명](https://example.org/x) https://example.org\n\n```<img>\nx');
+    expect(html).not.toMatch(/<script|<img|href="javascript/i);
+    expect(html).toContain('href="https://example.org"');
   });
 });
 

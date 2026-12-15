@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { browserUrl, inTauri, listFiles, openPath, openUrl, readDataUrl, readText, type FileEntry } from '../lib/bridge';
+import { Answer } from './Answer';
 import { DOC_CSS, buildHtmlPreview, markdownToHtml } from '../lib/render';
 import { buildJournal, defaultPreview, firstUrl, previewCandidates } from '../lib/journal';
 import type { Project } from '../types';
@@ -43,7 +44,7 @@ function Journal({ project, busy }: { project: Project; busy: boolean }) {
               </div>
               {isOpen && (
                 <div className="jbody">
-                  {e.summary && <p className="jsummary">{e.summary}</p>}
+                  {e.summary && <div className="jsummary">{e.status === 'done' ? <Answer text={e.summary} summary /> : e.summary}</div>}
                   {e.status === 'running' && !e.summary && <p className="jsummary dim">{e.steps.at(-1)?.label ?? '작업 중'}</p>}
                   {e.files.length > 0 && <p className="jfiles">{e.files.map((f) => <code key={f}>{f}</code>)}</p>}
                   {e.steps.length > 0 && (
