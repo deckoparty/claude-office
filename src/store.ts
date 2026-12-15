@@ -99,6 +99,23 @@ export function migrate(raw: unknown): OfficeData | null {
   return { ...base, version: 3, sections, projects, today: (d.today ?? []).filter((id) => projects.some((p) => p.id === id)), usage: d.usage ?? base.usage };
 }
 
+/** Validate the parts that are rendered and edited after boot, after applying compatibility defaults. */
+function canOpen(data: OfficeData): boolean {
+  const text = (value: unknown) => typeof value === 'string';
+  const messages = (list: Project['messages']) => Array.isArray(list)
+    && list.every(m => m && text(m.id) && text(m.text) && (m.role === 'user' || m.role === 'assistant')
+      && (m.files == null || (Array.isArray(m.files) && m.files.every(f => f && text(f.name) && text(f.path)))));
+  const suggestions = (list: string[]) => Array.isArray(list) && list.every(text);
+  const usage: (keyof OfficeData['usage'])[] = ['inputTokens', 'outputTokens', 'cacheTokens', 'costUsd', 'runs'];
+  return usage.every(k => Number.isFinite(data.usage[k]))
+    && data.projects.every(p => text(p.name) && text(p.dir) && p.dir.length > 0
+      && messages(p.messages) && suggestions(p.suggestions)
+      && Array.isArray(p.activity) && p.activity.every(a => a && text(a.label))
+      && (p.ask == null || (Array.isArray(p.ask) && p.ask.every(f => f && text(f.label))))
+      && (p.history == null || (Array.isArray(p.history)
+        && p.history.every(c => c && text(c.id) && text(c.title) && messages(c.messages) && suggestions(c.suggestions)))));
+}
+
 interface Store {
   ready: boolean;
   /** 기존 저장 내용을 읽지 못했다. 데이터를 그대로 두고 다시 열 수 있다. */
@@ -171,7 +188,7 @@ export const useStore = create<Store>((set, get) => {
     try {
       const saved = await loadData();
       data = saved === null ? null : migrate(saved);
-      if (saved !== null && !data) throw new Error();
+      if (saved !== null && (!data || !canOpen(data))) throw new Error();
     } catch {
       set({ ready: false, loadError: true });
       return; // 읽지 못한 원본에는 절대로 기본값을 쓰지 않는다.

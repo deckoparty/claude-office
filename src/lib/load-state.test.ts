@@ -34,7 +34,12 @@ afterEach(async () => {
 });
 
 describe('boot recovery without overwriting the session file', () => {
-  it.each(['', 'null', '{', '[]', '{"version":9,"projects":[]}', '{"version":3}', '{"version":3,"projects":{}}', '{"version":3,"projects":[null]}'])(
+  it.each([
+    '', 'null', '{', '[]', '{"version":9,"projects":[]}', '{"version":3}',
+    '{"version":3,"projects":{}}', '{"version":3,"projects":[null]}',
+    '{"version":3,"projects":[{"id":"partial"}]}',
+    '{"version":3,"projects":[],"usage":{"costUsd":"wrong type"}}',
+  ])(
     'keeps stored bytes when startup cannot read %s', async raw => {
       storage.set(KEY, raw);
       const initial = get().data;
@@ -69,6 +74,19 @@ describe('boot recovery without overwriting the session file', () => {
     } finally {
       status.mockRestore();
     }
+  });
+
+  it('opens version 2 sessions without requiring newer layout and archive fields', async () => {
+    const p = saved.projects[0];
+    const raw = JSON.stringify({ version: 2, projects: [{
+      id: p.id, name: p.name, dir: p.dir, messages: p.messages, activity: p.activity, sessionId: p.sessionId,
+    }] });
+    storage.set(KEY, raw);
+    await get().init();
+    expect(get()).toMatchObject({ ready: true, loadError: false });
+    expect(get().data.projects[0]).toMatchObject({ id: p.id, messages: p.messages, sessionId: p.sessionId });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(storage.get(KEY)).toBe(raw);
   });
 
   it('writes defaults only when the key is actually absent', async () => {
