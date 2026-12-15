@@ -270,6 +270,8 @@ async fn browser_show(app: tauri::AppHandle, x: f64, y: f64, w: f64, h: f64) -> 
 async fn browser_hide(app: tauri::AppHandle) -> Result<(), String> {
     if let Some(wv) = app.get_webview(BROWSER) {
         wv.hide().map_err(|e| e.to_string())?;
+        // The same child view is reused; do not carry a recent click into another stage.
+        let _ = wv.eval("document.documentElement?.querySelector(':scope > [data-claude-office-agent-pointer]')?.remove()");
     }
     Ok(())
 }
