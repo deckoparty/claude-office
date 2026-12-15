@@ -39,20 +39,28 @@ export interface NewSession {
   /** 비우면 프롬프트에서 만든다 */
   title: string;
   prompt: string;
-  /** 연결할 기존 폴더 (비우면 프롬프트 안의 경로를 찾는다) */
+  /** 기존 폴더. undefined는 프롬프트에서 찾고, 빈 문자열은 연결하지 않는다. */
   folder?: string;
+  /** 새 섹션을 만들 경우, 세션 생성과 함께 저장한다. */
+  newSectionName?: string;
   /** 그 폴더에서 하던 Claude 대화를 이어 간다 */
   continuePrev?: boolean;
 }
 
 const QUOTED_PATH = /["'“]([A-Za-z]:[\\/][^"'”\r\n]+)["'”]/; // 공백이 든 경로는 따옴표로 감싼다
-const BARE_PATH = /[A-Za-z]:[\\/][^\s"'<>|?*]*/;
+const BARE_PATH = /(?<![\p{L}\p{N}_:\/\\])[A-Za-z]:[\\/](?![\\/])[^\s"'<>|?*]*/u;
+const ABSOLUTE_FOLDER = /^(?:[A-Za-z]:[\\/]|\/|\\\\[^\\/]+[\\/][^\\/]+)/;
 /** 프롬프트 안에 적힌 폴더 경로 (예: C:\work\myapp, "C:\my work\app") 를 찾는다. */
 export function findPath(text: string): string | undefined {
   const q = text.match(QUOTED_PATH);
   if (q) return q[1].trim();
   const m = text.match(BARE_PATH);
   return m ? m[0].replace(/[.,;:)\]]+$/, '') : undefined;
+}
+/** 빈 요청이나 폴더 경로만 제출한 경우 모델을 실행하지 않는다. */
+export function needsSessionRun(prompt: string, folder?: string): boolean {
+  const text = prompt.trim();
+  return !!text && !(folder && [folder, '"' + folder + '"', "'" + folder + "'", '“' + folder + '”'].includes(text));
 }
 /** 세션 제목: 프롬프트 첫 줄(경로 제외) → 폴더 이름 → 기본값 */
 export function titleFrom(prompt: string, folder?: string): string {
@@ -204,26 +212,45 @@ export const useStore = create<Store>((set, get) => {
 
     async createSession(n) {
       const id = uid('proj');
-      const wanted = n.folder || findPath(n.prompt);
-      let linked: string | undefined = wanted;
-      if (wanted) { try { await ensureProjectDir(wanted); } catch { linked = undefined; } } // 없는 경로면 연결하지 않는다
+      const linked = (n.folder ?? findPath(n.prompt)) || undefined;
+      const sectionName = n.newSectionName?.trim();
+      const sectionId = sectionName ? uid('sec') : n.sectionId;
+      const checkSection = () => {
+        if (!sectionName && !get().data.sections.some(s => s.id === sectionId)) {
+          throw new Error('선택한 섹션이 없어요. 다른 섹션을 골라 주세요.');
+        }
+      };
+      checkSection();
       const name = n.title.trim() || titleFrom(n.prompt, linked);
+      const goal = needsSessionRun(n.prompt, linked) ? n.prompt.trim() : '';
+      const dir = linked ?? `projects/${slug(name)}-${id.slice(-6)}`;
+      try {
+        if (linked && !ABSOLUTE_FOLDER.test(linked)) throw new Error();
+        await ensureProjectDir(dir);
+      } catch {
+        throw new Error(linked
+          ? '선택한 폴더를 열 수 없어요. 경로와 접근 권한을 확인하거나 다른 폴더를 골라 주세요.'
+          : '새 세션 폴더를 만들 수 없어요. 저장 공간과 접근 권한을 확인해 주세요.');
+      }
+      checkSection(); // 기다리는 동안 지워진 섹션에 새 세션을 저장하지 않는다.
       const project: Project = {
-        id, sectionId: n.sectionId, name, goal: n.prompt.trim(), imported: !!linked, phase: 'plan', suggestions: [], staff: emptyStaff(),
-        dir: linked ?? `projects/${slug(name)}-${id.slice(-6)}`,
+        id, sectionId, name, goal, imported: !!linked, phase: 'plan', suggestions: [], staff: emptyStaff(), dir,
         sessionId: '', messages: [], activity: [], createdAt: now(), updatedAt: now(),
       };
-      if (!linked) await ensureProjectDir(project.dir);
-      commit((d) => { d.projects.unshift(project); d.today.push(id); });
+      commit((d) => {
+        if (sectionName) d.sections.push({ id: sectionId, name: sectionName });
+        d.projects.unshift(project);
+        d.today.push(id);
+      });
       set({ view: 'work', activeId: id });
-      void get().send(id, project.goal, { prompt: kickoffPrompt(project.goal, !!linked), resume: linked && n.continuePrev ? '__continue__' : undefined });
+      if (goal) void get().send(id, goal, { prompt: kickoffPrompt(goal, !!linked), resume: linked && n.continuePrev ? '__continue__' : undefined });
       return project;
     },
 
     newChat(id) {
       if (get().running.includes(id)) return;
       patch(id, (p) => {
-        if (p.messages.length) p.history = [chatOf(p), ...(p.history ?? [])].slice(0, 30);
+        if (p.messages.length) p.history = [chatOf(p), ...(p.history ?? [])];
         p.messages = []; p.sessionId = ''; p.agent = undefined; p.suggestions = []; p.ask = undefined;
       });
     },
