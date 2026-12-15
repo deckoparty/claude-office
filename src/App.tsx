@@ -82,8 +82,33 @@ function ModalScope({ children, close, restore }: { children: ReactNode; close: 
   }}>{children}</div>;
 }
 
+function OfficeRecovery({ retry }: { retry: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [folderFailed, setFolderFailed] = useState(false);
+  return (
+    <main className="office-recovery" aria-labelledby="recovery-title">
+      <section>
+        <p className="recovery-brand">Claude Office</p>
+        <h1 id="recovery-title">저장된 세션을 열지 못했어요.</h1>
+        <p>기존 데이터는 그대로 두었습니다. 저장소가 다시 연결되면 재시도해 주세요.</p>
+        <div className="actions">
+          <button className="primary" disabled={busy} onClick={async () => {
+            setBusy(true);
+            try { await retry(); } finally { setBusy(false); }
+          }}>{busy ? '확인하는 중…' : '다시 시도'}</button>
+          {inTauri && <button onClick={async () => {
+            setFolderFailed(false);
+            try { await openPath(); } catch { setFolderFailed(true); }
+          }}>저장 폴더 열기</button>}
+        </div>
+        {folderFailed && <p role="status">저장 폴더를 열 수 없어요.</p>}
+      </section>
+    </main>
+  );
+}
+
 export default function App() {
-  const { ready, init, data, running, view, activeId, goHome, openSession, deleteSession, renameSession, browserFocus, dismissAsk } = useStore();
+  const { ready, loadError, init, data, running, view, activeId, goHome, openSession, deleteSession, renameSession, browserFocus, dismissAsk } = useStore();
   const [newIn, setNewIn] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -109,7 +134,8 @@ export default function App() {
   useEffect(() => { setSessions(null); setMenu(null); setExpanded(false); }, [activeId, view, compact, phone]);
   useEffect(() => { setExpanded(false); }, [browserFocus]);
 
-  if (!ready) return <div className="boot">Claude Office를 여는 중…</div>;
+  if (loadError) return <OfficeRecovery retry={init} />;
+  if (!ready) return <div className="boot" role="status">Claude Office를 여는 중…</div>;
 
   const today = data.today.map((id) => data.projects.find((p) => p.id === id)).filter((p) => !!p);
   const project = today.find((p) => p.id === activeId) ?? today[0];

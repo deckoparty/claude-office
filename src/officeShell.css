@@ -51,3 +51,20 @@
   .office-settings .setnav { padding: 6px; }
   .office-settings .settings-footer { padding-top: 8px; padding-bottom: 8px; }
 }
+
+.office-recovery {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.office-recovery section {
+  width: min(460px, 100%);
+  border-top: 1px solid var(--hair-2);
+  padding-block: 20px;
+}
+.office-recovery p { margin: 0; color: var(--dim); }
+.office-recovery h1 { font-size: clamp(20px, 4vw, 26px); font-weight: 650; margin-block: 12px 8px; }
+.office-recovery .recovery-brand { font-size: 13px; font-weight: 650; }
+.office-recovery .actions { margin-top: 20px; flex-wrap: wrap; justify-content: flex-start; }
+.office-recovery [role="status"] { margin-block-start: 12px; color: var(--err); }
