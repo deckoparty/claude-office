@@ -10,6 +10,8 @@ import { Composer, type Attachment } from './Composer';
 import { ConversationAnswer, ConversationLatest, ConversationPresence, ConversationScope, ConversationUser, atNewest, draftPrompt, welcomePrompt } from './ConversationParts';
 import { getConversationPosition, rememberConversationPosition } from './conversationScroll';
 import { Confirm } from './Confirm';
+import { DesignCard } from './DesignReview';
+import { readDesignComparison, type DesignTarget } from '../lib/designComparison';
 import { Popover } from './Popover';
 import { clearDraft, currentDraftId, draftId, readDraft, updateDraft, useDraft } from './chatDrafts';
 import { failureReply, lastInterruption } from './chatStatus';
@@ -66,6 +68,7 @@ interface ChatProps {
   focusOnOpen?: boolean;
   stageToggleRef: RefObject<HTMLButtonElement | null>;
   onStageToggle: () => void;
+  onCompare: (target: DesignTarget, trigger: HTMLElement) => void;
   onPersona: () => void;
   onEngineOverlay?: (open: boolean) => void;
   onEngineSettings?: () => void;
@@ -75,7 +78,7 @@ export function Chat(props: ChatProps) {
   return <Conversation key={props.project.id} {...props} />;
 }
 
-function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef, onStageToggle, onPersona, onEngineOverlay, onEngineSettings }: ChatProps) {
+function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef, onStageToggle, onPersona, onEngineOverlay, onEngineSettings, onCompare }: ChatProps) {
   const { send, stop, running, settings, newChat, openChat, deleteChat } = useStore();
   const id = currentDraftId(project);
   const { text, pending, sending, notice } = useDraft(id);
@@ -233,9 +236,11 @@ function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef,
           {project.messages.map(m => {
             const failure = failureReply(project, m);
             if (m.role === 'user') return <ConversationUser key={m.id} at={m.at} files={m.files}>{m.text}</ConversationUser>;
+            const design = !failure && !(active && m === last) ? readDesignComparison(m.design) : undefined;
             return (
               failure ? <p key={m.id} className="office-run-note" role={m === last ? 'alert' : undefined}>{failure}</p>
-                : <ConversationAnswer key={m.id} text={m.text} streaming={active && m === last} direct />
+                : <ConversationAnswer key={m.id} text={m.text} streaming={active && m === last} direct
+                  after={design && <DesignCard design={design} onOpen={trigger => onCompare({source:'drop', project:project.id, id:m.id},trigger)} />} />
           ); })}
           {interruption && <div className="chat-interrupted" role="status">
             <span>{interruption === 'stopped' ? '작업을 중지했어요.' : '요청을 완료하지 못했어요.'}</span>

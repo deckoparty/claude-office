@@ -1,11 +1,12 @@
 import type { OfficeData, Activity, Project, RateLimit } from '../types';
-import { inTauri, officeReceipt, runChat, saveAttachment } from './bridge';
+import { inTauri, officeReceipt, readDesignImage, runChat, saveAttachment } from './bridge';
 import { GENERAL_SCOPE, MAX_OFFICE_PARALLEL, asksForOfficeStatus, lastOfficeScope, needsReview, officePlan, recoverOffice, rootsOverlap, summarizeOffice, type OfficeRun } from './officeRuns';
 import { limitsFor } from './settings';
 import { allowsOffice, chosenEngine, providerName, type Provider } from './providers';
 import type { Settings } from './settings';
 import type { RunUsage } from './usage';
 import { spaceIdentityFor } from './spaceIdentity';
+import { designGuide, finishDesign } from './designComparison';
 
 type Snapshot = { data: OfficeData; ready: boolean; running: string[]; settings: Settings; installed: (provider: Provider) => boolean };
 interface IO {
@@ -76,7 +77,7 @@ export function createOffice(io: IO) {
         runId: execution, provider, project: target?.dir ?? '',
         prompt: (run.retry ? (target ? RESUME_GUIDE : '이전 답변이 중단됐습니다. 이어서 답해 주세요.\n\n') : '') + run.request + attached,
         allowed: '', tools: target ? 'Read,Glob,Grep,Write,Edit' : '',
-        guide: !target ? CHAT_GUIDE : run.provider === 'codex' ? CODEX_GUIDE : LOCAL_GUIDE,
+        guide: !target ? CHAT_GUIDE : (run.provider === 'codex' ? CODEX_GUIDE : LOCAL_GUIDE) + designGuide(run.request, execution),
         maxBudget: run.provider === 'claude' ? maxBudget : 0, effort,
         resume: run.session, signal: ac.signal,
         office: { attach, after: run.cursor, onCursor: (cursor, dropped) => {
@@ -96,8 +97,11 @@ export function createOffice(io: IO) {
         onRateLimit: provider === "claude" ? io.rateLimit : undefined,
       });
       if (ac.signal.aborted) throw new Error('중지됨');
-      log({ kind: 'done', who: 'lead', label: '이번 요청을 마쳤습니다', detail: answer.slice(0, 600) });
-      patch(run.id, { state: 'done', retry: false });
+      const current = target && io.get().data.projects.find(p => p.id === target.id);
+      const resolved = await finishDesign(answer, current ? { project: current.id, requestId: execution, activity: current.activity } : undefined, readDesignImage);
+      if (ac.signal.aborted) throw new Error('중지됨');
+      log({ kind: 'done', who: 'lead', label: '이번 요청을 마쳤습니다', detail: resolved.text.slice(0, 600) });
+      patch(run.id, { state: 'done', retry: false, answer: resolved.text || undefined, design: resolved.design });
     } catch (e) {
       const note = e instanceof Error ? e.message : String(e);
       const interrupted = note.startsWith('작업에 다시 연결하지 못했어요.');

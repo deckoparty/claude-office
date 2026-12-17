@@ -6,8 +6,11 @@ import { DEFAULT_PROFILE } from './persona';
 import type { Settings } from './settings';
 import type { Provider } from './providers';
 
-const { runChat, officeReceipt } = vi.hoisted(() => ({ runChat: vi.fn<(req: ChatRequest) => Promise<void>>(), officeReceipt: vi.fn() }));
-vi.mock('./bridge', () => ({ inTauri: true, runChat, officeReceipt, saveAttachment: vi.fn() }));
+const { runChat, officeReceipt, readDesignImage } = vi.hoisted(() => ({
+  runChat: vi.fn<(req: ChatRequest) => Promise<void>>(), officeReceipt: vi.fn(),
+  readDesignImage: vi.fn<typeof import('./bridge').readDesignImage>(),
+}));
+vi.mock('./bridge', () => ({ inTauri: true, runChat, officeReceipt, readDesignImage, saveAttachment: vi.fn() }));
 
 const target = (id: string, name: string, dir = 'projects/' + id) => ({ id, name, dir, messages: [], activity: [] } as unknown as Project);
 const taskKey = () => 'office_b886f149-23ca-45cf-a2ac-1c37e345b66e';
@@ -20,7 +23,7 @@ function setup(projects = [target('t', '트윌룸'), target('d', '덱코'), targ
   let sequence = 0;
   const api = createOffice({
     get: () => state,
-    commit: fn => fn(data), persist, issue: k => k + '_' + ++sequence,
+    commit: fn => fn(data), persist, issue: k => k === 'office' ? 'office_b886f149-23ca-45cf-a2ac-' + String(++sequence).padStart(12,'0') : k + '_' + ++sequence,
     create: async text => { const p = target('new', text); data.projects.push(p); return p; },
     running: (on, id) => { state.running = on ? [...state.running, id] : state.running.filter(p => p !== id); },
     log: (id, a) => data.projects.find(p => p.id === id)?.activity.push({ ...a, id: String(++sequence), at: '' }),
@@ -31,6 +34,7 @@ function setup(projects = [target('t', '트윌룸'), target('d', '덱코'), targ
 beforeEach(() => {
   runChat.mockReset().mockResolvedValue();
   officeReceipt.mockReset().mockResolvedValue(false);
+  readDesignImage.mockReset().mockRejectedValue(new Error('No verified image'));
 });
 
 describe('Office worker lifecycle', () => {
@@ -65,6 +69,26 @@ describe('Office worker lifecycle', () => {
     complete.get('projects/shared/sub')?.();
     complete.get('projects/l')?.();
     await vi.waitFor(() => expect(tasks().map(r => r.state)).toEqual(['stopped','done','done']));
+  });
+
+  it('pairs a finished design response with observed local PNGs without granting any additional tools', async () => {
+    const { api, tasks } = setup();
+    readDesignImage.mockImplementation(async (_p,path) => ({ sha256:(path.endsWith('/a.png') ? 'a' : 'b').repeat(64) }));
+    runChat.mockImplementationOnce(async req => {
+      const dir = 'output/design-variants/' + req.runId;
+      const options = [{label:'첫째',path:dir + '/a.png'},{label:'둘째',path:dir + '/b.png'}];
+      expect(req.guide).toContain(dir);
+      expect(req.tools).not.toContain('Bash');
+      options.forEach(o => req.onTool?.({tool:'Write',label:'파일 저장',detail:o.path}));
+      const fence = String.fromCharCode(96).repeat(3);
+      req.onText?.('시안 두 가지예요.\n' + fence + 'toru-design-v1\n' + JSON.stringify({title:'다크모드',options}) + '\n' + fence);
+    });
+    await api.submit('트윌룸 다크모드 디자인 시안 두 가지를 보여 줘.');
+    await vi.waitFor(() => expect(tasks()[0].state).toBe('done'));
+    expect(tasks()[0].answer).toBe('시안 두 가지예요.');
+    expect(tasks()[0].design?.options.map(o => o.label)).toEqual(['첫째','둘째']);
+    expect(readDesignImage.mock.calls.every(([target])=>target==='t')).toBe(true);
+    expect(runChat).toHaveBeenCalledTimes(1);
   });
 
   it('does not launch work if its receipt cannot be saved', async () => {

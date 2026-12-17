@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from './store';
 import { Chat } from './components/Chat';
+import { DesignStage } from './components/DesignReview';
+import { designRecord, type DesignTarget } from './lib/designComparison';
 import { Progress } from './components/Progress';
 import { Home } from './components/Home';
 import { OfficeDesk } from './components/OfficeDesk';
@@ -141,6 +143,7 @@ export default function App() {
   const [sessions, setSessions] = useState<HTMLElement | null>(null);
   const [rail, setRail] = useState<boolean | null>(null);
   const [workIntent, setWorkIntent] = useState<{ project: string; open: boolean; explicit: boolean; dismissed?: string }>();
+  const [dropDesign, setDropDesign] = useState<{ target: DesignTarget; trigger: HTMLElement; full?: boolean }>();
   const dropStageToggle = useRef<HTMLButtonElement>(null);
   const dropStageReturn = useRef<HTMLButtonElement>(null);
   const compact = useNarrow('(width < 1120px)');
@@ -177,7 +180,16 @@ export default function App() {
   const selectedWork = view === 'work' ? data.projects.find(p => p.id === activeId) : undefined;
   const workingDrop = selectedWork && running.includes(selectedWork.id);
   const workReceipt = workingDrop ? selectedWork.activity.at(-1)?.req ?? 'active' : '';
+  const currentDesign = dropDesign && dropDesign.target.project === selectedWork?.id && designRecord(data,dropDesign.target);
+  const compareOpen = !!currentDesign;
   const stageOpen = !!selectedWork && workIntent?.project === selectedWork.id && workIntent.open && (!stageNarrow || workIntent.explicit);
+  const closeDropDesign = () => {
+    const trigger = dropDesign?.trigger;
+    setDropDesign(undefined);
+    requestAnimationFrame(() => {
+      if (trigger?.isConnected && trigger.getClientRects().length && !trigger.closest('[hidden],[inert]')) trigger.focus({ preventScroll:true });
+    });
+  };
   const closeDropStage = () => {
     if (!selectedWork) return;
     setWorkIntent({ project: selectedWork.id, open: false, explicit: true, dismissed: workReceipt });
@@ -185,6 +197,7 @@ export default function App() {
   };
   const openDropStage = () => {
     if (!selectedWork) return;
+    setDropDesign(undefined);
     setFreshDrop(null);
     setWorkIntent({ project:selectedWork.id, open:true, explicit:true });
     if (stageNarrow) requestAnimationFrame(() => dropStageReturn.current?.focus({ preventScroll:true }));
@@ -231,6 +244,7 @@ export default function App() {
     return () => { disposed = true; unlisten?.(); };
   }, []);
 
+  useEffect(() => { if (dropDesign && !currentDesign) setDropDesign(undefined); }, [dropDesign, currentDesign]);
   useEffect(() => { setSessions(null); setMenu(null); setEngineOverlay(false); }, [activeId, view, compact]);
   useEffect(() => { if (view !== 'work' || activeId !== freshDrop) setFreshDrop(null); }, [activeId, view, freshDrop]);
   useEffect(() => {
@@ -293,7 +307,9 @@ export default function App() {
   const project = data.projects.find((p) => p.id === activeId);
   const sectionName = (id: string) => data.sections.find((s) => s.id === id)?.name ?? '';
   const inWork = view === 'work' && !!project;
-  const docked = !compact && !dropPinned && stageOpen && (rail ?? (!focusFreshChat && today.length > 1));
+  const stageVisible = stageOpen || compareOpen;
+  const stageOnly = stageVisible && (stageNarrow || compareOpen && !!dropDesign?.full);
+  const docked = !compact && !dropPinned && !stageOnly && stageVisible && (rail ?? (!focusFreshChat && today.length > 1));
   const panelOpen = docked || !!sessions;
   // Do not interrupt a user dialog with an agent's information prompt.
   const modal = ask ? 'confirm' : newSpace !== null ? 'new' : settings ? 'settings' : inWork && project.ask?.length ? 'information' : null;
@@ -374,18 +390,24 @@ export default function App() {
         <OfficeDesk hidden={view !== 'home'} overlay={overlay} navigatorPinned={dropPinned} onDrops={showDropNav} onPersona={() => setSettings('agent')} onEngines={() => setSettings('engines')} onNew={() => startNew(undefined, 'folder')} />
         <Home hidden={view !== 'library'} headingRef={libraryHeading} searchRef={librarySearch} onNew={startNew} onAsk={setAsk} />
         {inWork ? (
-          <div className={`app${docked ? ' with-rail' : ''}${!stageOpen ? ' chat-expanded' : stageNarrow ? ' drop-stage-only' : ''}`}>
+          <div className={`app${docked ? ' with-rail' : ''}${!stageVisible ? ' chat-expanded' : stageOnly ? ' drop-stage-only' : ''}`}>
             {docked && sessionList}
-            <main className="center" hidden={!stageOpen} aria-label={`${project.name} 작업 화면`}>
-              {stageOpen && stageNarrow && <header className="drop-stage-navigation">
+            <main className="center" hidden={!stageVisible} aria-label={`${project.name} 작업 화면`}>
+              {currentDesign && dropDesign && <DesignStage key={dropDesign.target.id} target={dropDesign.target} projectName={project.name}
+                design={currentDesign.design} onClose={closeDropDesign}
+                expand={stageNarrow ? undefined : { full: !!dropDesign.full, toggle: () => setDropDesign(d => d && ({...d,full: !d.full})) }} />}
+              {stageOpen && !compareOpen && stageNarrow && <header className="drop-stage-navigation">
                 <button ref={dropStageReturn} className="office-stage-secondary stage-back" type="button" onClick={closeDropStage}><BackIcon />대화</button>
                 {workingDrop && <button className="office-stage-secondary" type="button" onClick={() => useStore.getState().stop(project.id)}><StopIcon />이 작업 중지</button>}
               </header>}
-              <Progress key={project.id} project={project} hidden={!stageOpen || overlay} />
+              <div className="drop-stage-live" hidden={compareOpen}>
+                <Progress key={project.id} project={project} hidden={!stageOpen || overlay || compareOpen} />
+              </div>
             </main>
             <Chat project={project} onEngineOverlay={setEngineOverlay} onEngineSettings={() => setSettings('engines')}
-              onPersona={() => setSettings('agent')} stageOpen={stageOpen} hidden={stageOpen && stageNarrow} focusOnOpen={focusFreshChat && !modal}
-              stageToggleRef={dropStageToggle} onStageToggle={stageOpen ? closeDropStage : openDropStage} />
+              onCompare={(target,trigger) => { setFreshDrop(null); setDropDesign({target,trigger}); }}
+              onPersona={() => setSettings('agent')} stageOpen={stageVisible} hidden={stageOnly} focusOnOpen={focusFreshChat && !modal}
+              stageToggleRef={dropStageToggle} onStageToggle={compareOpen ? closeDropDesign : stageOpen ? closeDropStage : openDropStage} />
           </div>
         ) : null}
 

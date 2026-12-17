@@ -3,6 +3,7 @@ import type { ChatMessage, Project } from '../types';
 import type { AgentMood, AgentProfile } from '../lib/persona';
 import { agentName } from '../lib/persona';
 import { Answer } from './Answer';
+import { publicDesignText } from '../lib/designComparison';
 import { ChevronIcon, ClipIcon } from './Icons';
 import { PersonalAgent } from './PersonalAgent';
 import { ProjectMark } from './ProjectMark';
@@ -40,9 +41,12 @@ export function ConversationUser({ at, children, files }: { at: string; children
   </div>;
 }
 
-export function ConversationAnswer({ text, direct, streaming }: { text: string; direct?: boolean; streaming?: boolean }) {
+export function ConversationAnswer({ text, direct, streaming, after }: { text: string; direct?: boolean; streaming?: boolean; after?: ReactNode }) {
+  const visible = publicDesignText(text);
+  if (!visible && !after) return null;
   return <div className="office-inline-answer" role="group" aria-label="답변">
-    <Answer text={text} summary={streaming} openInOffice={direct === true} />
+    {visible && <Answer text={visible} summary={streaming} openInOffice={direct === true} />}
+    {after}
   </div>;
 }
 

@@ -1,8 +1,9 @@
 import { addMeasurement, measuredRequest, readUsageReceipts, readUsageSeries, type RunUsage, type UsageSnapshot } from './lib/usage';
+import { designGuide, designRecord, finishDesign, readDesignComparison, type DesignTarget } from './lib/designComparison';
 import type { Provider } from './lib/providers';
 import { create } from 'zustand';
 import type { Activity, AskField, OfficeData, Phase, Project, RateLimit, SavedChat, Section, StaffState } from './types';
-import { agentStatus, browserInfo, ensureProjectDir, loadData, runChat, saveData, type AgentStatus } from './lib/bridge';
+import { agentStatus, browserInfo, ensureProjectDir, loadData, readDesignImage, runChat, saveData, type AgentStatus } from './lib/bridge';
 import { ALLOWED, TOOLS, buildGuide, kickoffPrompt, roleForPhase, roleFromDescription, rolesOf, type RunOptions } from './lib/profiles';
 import { limitsFor, loadSettings, saveSettings, type Settings } from './lib/settings';
 import { allowsDirect, conversationEngine, ENGINES, type EngineId } from './lib/providers';
@@ -166,6 +167,7 @@ interface Store {
   stopOffice: (id: string) => void;
   saveError: boolean;
   retrySave: () => Promise<void>;
+  saveDesignChoice: (ref: DesignTarget, path: string, sha256: string) => Promise<void>;
   startWork: (ids: string[]) => void;
   openSession: (id: string) => void;
   addSection: (name: string) => string;
@@ -195,10 +197,10 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 export const useStore = create<Store>((set, get) => {
   let saving = Promise.resolve();
   const pendingDropEngine = new Map<string, symbol>();
+  const pendingChoices = new Set<string>();
   const persist = () => {
     clearTimeout(saveTimer);
-    const snapshot = get().data;
-    const write = saving.then(() => saveData(snapshot));
+    const write = saving.then(() => saveData(get().data));
     saving = write.then(() => { if (get().saveError) set({ saveError: false }); }, () => set({ saveError: true }));
     return write;
   };
@@ -282,6 +284,36 @@ export const useStore = create<Store>((set, get) => {
     loadError: false,
     saveError: false,
     retrySave: () => persist().catch(() => {}),
+    async saveDesignChoice(ref, path, sha256) {
+      const key = JSON.stringify([ref.source,ref.project,ref.id]);
+      if (pendingChoices.has(key)) throw new Error('앞의 선택을 저장하고 있어요.');
+      const initial = designRecord(get().data, ref);
+      if (!initial?.design.options.some(o => o.path === path && o.sha256 === sha256)) throw new Error('이 시안을 다시 열어 주세요.');
+      if (initial.design.choice?.path === path && initial.design.choice?.sha256 === sha256) return;
+      const selection = { path, sha256, at: now() };
+      const apply = (d: OfficeData, allowHistory: boolean) => {
+        const subject = designRecord(d,ref)?.subject ?? (allowHistory && ref.source === 'drop'
+          ? d.projects.find(p => p.id === ref.project)?.history?.flatMap(c => c.messages)
+            .find(m => m.id === ref.id && m.role === 'assistant') : undefined);
+        const design = readDesignComparison(subject?.design);
+        if (!subject || !design?.options.some(o => o.path === path && o.sha256 === sha256)) return false;
+        subject.design = { ...design, choice: selection };
+        return true;
+      };
+      pendingChoices.add(key);
+      // Serialize with normal saves. Publish the record to React only after
+      // durable storage confirms it, so the card cannot show a false choice.
+      const write = saving.then(async () => {
+        const snapshot = structuredClone(get().data);
+        if (!apply(snapshot,false)) throw new Error('시안의 대화가 바뀌었어요.');
+        await saveData(snapshot);
+        const latest = structuredClone(get().data);
+        if (apply(latest,true)) set({data:latest});
+      });
+      saving = write.then(() => {}, () => {});
+      try { await write; }
+      finally { pendingChoices.delete(key); }
+    },
     data: emptyData(),
     view: 'home',
     workFrom: 'home',
@@ -482,7 +514,7 @@ export const useStore = create<Store>((set, get) => {
         await runChat({
           runId, provider: cfg.provider, prompt: `${opts?.prompt ?? text}${attached}${browserNote}`, project: project.dir, allowed: ALLOWED,
           tools: cfg.team ? `${TOOLS},Agent` : TOOLS, effort, maxBudget,
-          guide: buildGuide(project.imported, { ...cfg, cdpPort: get().cdpPort }),
+          guide: buildGuide(project.imported, { ...cfg, cdpPort: get().cdpPort }) + designGuide(shown, req),
           // 이전 대화는 같은 모델일 때만 이어 간다 (다른 모델의 대화 번호는 쓸 수 없다)
           resume: opts?.resume ?? (project.sessionId && (project.agent ?? 'claude') === cfg.provider ? project.sessionId : undefined), signal: ac.signal,
           onSession: (sid) => { if (sid && sid !== get().data.projects.find((p) => p.id === projectId)?.sessionId) patch(projectId, (p) => { p.sessionId = sid; p.agent = cfg.provider; }); },
@@ -519,7 +551,15 @@ export const useStore = create<Store>((set, get) => {
           onUsage: u => countUsage(cfg.provider, runId, requestAt, u),
           onRateLimit: cfg.provider === 'claude' ? setLimit : undefined,
         });
-        log({ kind: 'done', who: 'lead', label: '이번 요청을 마쳤습니다', detail: finalText.slice(0, 600) });
+        const current = get().data.projects.find(p => p.id === projectId);
+        const fullText = current?.messages.find(m => m.id === replyId)?.text || finalText;
+        const resolved = await finishDesign(fullText, current ? { project: current.id, requestId: req, activity: current.activity } : undefined, readDesignImage);
+        if (ac.signal.aborted) throw new Error('중지됨');
+        if (replyId) patch(projectId, p => {
+          const message = p.messages.find(m => m.id === replyId);
+          if (message) { message.text = resolved.text; message.design = resolved.design; }
+        });
+        log({ kind: 'done', who: 'lead', label: '이번 요청을 마쳤습니다', detail: resolved.text.slice(0, 600) });
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         log({ kind: 'error', who: 'lead', label: ac.signal.aborted ? '사용자가 중지했습니다' : '실패', detail: msg });

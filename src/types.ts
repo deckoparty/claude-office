@@ -1,6 +1,7 @@
 import type { UsageByEngine } from './lib/usage';
 import type { SpaceIdentity } from './lib/spaceIdentity';
 import type { Provider } from './lib/providers';
+import type { DesignComparison } from './lib/designComparison';
 import type { OfficeTurn } from "./lib/officeRuns";
 
 /** 기획 → 설계 → 개발 → 테스트 → 유지보수 */
@@ -13,6 +14,7 @@ export interface ChatMessage {
   at: string;
   /** 첨부한 파일 (세션 폴더 안 상대 경로) */
   files?: { name: string; path: string }[];
+  design?: DesignComparison;
 }
 /** 진행 화면의 한 줄: Claude 가 한 일 (도구 사용 · 말 · 결과) */
 export interface Activity {
