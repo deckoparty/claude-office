@@ -1,4 +1,5 @@
 import { colorFor, type AgentProfile } from './persona';
+import { GRAPHITE } from './themeSurfaces';
 
 type RGB = [number, number, number];
 const parse = (hex: string) => [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16)) as RGB;
@@ -21,5 +22,5 @@ function readableTone(base: string, background: string, towards: 0 | 255) {
 
 export function pulseColors(profile: Pick<AgentProfile, 'shape' | 'color'>) {
   const base = colorFor(profile);
-  return { light: readableTone(base, '#fbfdfb', 0), dark: readableTone(base, '#223235', 255) };
+  return { light: readableTone(base, '#fbfdfb', 0), dark: readableTone(base, GRAPHITE.raise, 255) };
 }

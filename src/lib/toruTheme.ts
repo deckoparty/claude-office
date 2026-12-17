@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { colorFor, type AgentProfile } from './persona';
 import { contrast } from './pulseColor';
+import { GRAPHITE } from './themeSurfaces';
 
 export type ToruMode = 'light' | 'dark';
 
@@ -8,7 +9,7 @@ export type ToruMode = 'light' | 'dark';
 // must remain readable on all three and on its own tinted selected surface.
 export const TORU_SURFACES = {
   light: ['#eff5f2', '#fbfdfb', '#e7efeb'],
-  dark: ['#142124', '#223235', '#101d20'],
+  dark: [GRAPHITE.bg, GRAPHITE.raise, GRAPHITE.sunk, GRAPHITE.side],
 } as const;
 
 const channels = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
@@ -20,18 +21,20 @@ function tint(a: string, b: string, amount: number) {
 export function toruAccent(profile: Pick<AgentProfile, 'shape' | 'color'>, mode: ToruMode) {
   const light = mode === 'light';
   // Character paint stays as-is; interface colors are softened in the same hue family.
-  const source = tint(colorFor(profile), light ? '#465e5a' : '#a9bdb8', light ? .16 : .19);
-  const [canvas, surface] = TORU_SURFACES[mode];
-  const onSolid = light ? '#ffffff' : '#0e2323';
-  const anchor = light ? '#123434' : '#effaf7';
-  const wash = tint(surface, source, light ? .15 : .135);
-  const muted = tint(canvas, source, light ? .094 : .102);
-  let solid: string = source;
-  for (let step = 0; step <= 100; step++) {
+  const pigment = colorFor(profile);
+  const source = light ? tint(pigment, '#465e5a', .16) : pigment;
+  const surfaces = TORU_SURFACES[mode];
+  const [canvas, surface] = surfaces;
+  const onSolid = light ? '#ffffff' : GRAPHITE.ink;
+  const anchor = light ? '#123434' : GRAPHITE.anchor;
+  const wash = tint(surface, source, light ? .15 : .11);
+  const muted = tint(canvas, source, light ? .094 : .115);
+  let solid = source;
+  for (let step = light ? 0 : 13; step <= 100; step++) {
     solid = tint(source, anchor, step / 100);
-    if ([...TORU_SURFACES[mode], wash, muted, onSolid].every(against => contrast(solid, against) >= 4.8)) break;
+    if ([...surfaces, wash, muted, onSolid].every(against => contrast(solid, against) >= 4.8)) break;
   }
-  return { solid, onSolid, wash, muted, hover: tint(solid, anchor, .085) };
+  return { solid, onSolid, wash, muted, focus: light ? solid : tint(solid, anchor, .23), hover: tint(solid, anchor, light ? .085 : .14) };
 }
 
 export function toruThemeStyle(profile: Pick<AgentProfile, 'shape' | 'color'>, mode: ToruMode): CSSProperties {
@@ -39,7 +42,7 @@ export function toruThemeStyle(profile: Pick<AgentProfile, 'shape' | 'color'>, m
   const colors: CSSProperties & Record<string, string> = {
     '--accent': tone.solid,
     '--accent-ink': tone.onSolid,
-    '--accent-soft': tone.solid,
+    '--accent-soft': tone.focus,
     '--accent-hover': tone.hover,
     '--accent-wash': tone.wash,
     '--accent-mute': tone.muted,

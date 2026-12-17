@@ -1,4 +1,4 @@
-/* Toru: sea-glass surfaces, one personal accent, and quiet device chrome. */
+/* Toru: pale sea-glass by day, warm graphite by night, one personal accent. */
 @import "pretendard/dist/web/variable/pretendardvariable.css";
 
 :root {
@@ -23,6 +23,10 @@
   --scrim: #26383240;
   --shadow: 0 18px 55px #284a3d21, 0 2px 9px #284a3d0d;
   --quiet-shadow: 0 14px 36px #31544d14, 0 1px 4px #31544d10;
+  --graphite-bg: #1f1d1b;
+  --graphite-side: #292622;
+  --graphite-raise: #322d28;
+  --graphite-sunk: #171614;
   --r: 10px;
   --r-lg: 18px;
   --ui: "Pretendard Variable", Pretendard, "Malgun Gothic", system-ui, sans-serif;
@@ -31,26 +35,26 @@
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --bg: #142124;
-  --side: #19292a;
-  --raise: #223235;
-  --sunk: #101d20;
-  --text: #eaf5f2;
-  --dim: #aec3bf;
-  --faint: #9bb2ad;
-  --hair: #2c4142;
-  --hair-2: #4b6968;
-  --accent: #83c8b7;
-  --accent-ink: #0e2323;
-  --accent-hover: #99d5c7;
-  --accent-wash: #2c4947;
-  --accent-mute: #213f3c;
-  --user: #2b4040;
+  --bg: var(--graphite-bg);
+  --side: var(--graphite-side);
+  --raise: var(--graphite-raise);
+  --sunk: var(--graphite-sunk);
+  --text: #f4efeb;
+  --dim: #c1b9b1;
+  --faint: #aca399;
+  --hair: #403a35;
+  --hair-2: #847a71;
+  --accent: #76c2b3;
+  --accent-ink: #171513;
+  --accent-hover: #86c6b7;
+  --accent-wash: #383d37;
+  --accent-mute: #27302c;
+  --user: #39332e;
   --ok: #99d4b1;
   --err: #ffab9e;
-  --scrim: #08141586;
-  --shadow: 0 20px 64px #040a0ac3, 0 2px 12px #030a0a46;
-  --quiet-shadow: 0 14px 42px #080f105c, 0 2px 8px #080f1029;
+  --scrim: #171614b8;
+  --shadow: 0 20px 65px #171614b0, 0 2px 12px #0006;
+  --quiet-shadow: 0 14px 44px #171614a8, 0 2px 8px #0003;
   color-scheme: dark;
 }
 
@@ -281,7 +285,7 @@ button.primary:disabled { background: var(--hair-2); border-color: var(--hair-2)
 .theme .swatch { display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 4px; height: 54px; padding: 6px; border-radius: 6px; border: 1px solid var(--hair); }
 .theme .swatch i { border-radius: 3px; }
 .theme.light .swatch { background: #eff5f2; } .theme.light .swatch i { background: #dce9e2; } .theme.light .swatch i:nth-child(2) { background: #fbfdfb; }
-.theme.dark .swatch { background: #142124; } .theme.dark .swatch i { background: #2e4545; } .theme.dark .swatch i:nth-child(2) { background: #223235; }
+.theme.dark .swatch { background: var(--graphite-bg); } .theme.dark .swatch i { background: var(--graphite-side); } .theme.dark .swatch i:nth-child(2) { background: var(--graphite-raise); }
 
 .models { display: grid; gap: 8px; }
 .model { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px 14px; border: 1px solid var(--hair-2); background: var(--raise); border-radius: 10px; }

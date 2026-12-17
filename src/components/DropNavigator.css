@@ -22,6 +22,7 @@
   visibility: hidden; opacity: 0; pointer-events: none;
   transition: opacity 155ms ease-out, visibility 0s linear 155ms, transform 155ms ease-out;
 }
+:root[data-theme="dark"] .drop-navigator { border-color: var(--hair); }
 .drop-navigator[data-open] {
   visibility: visible; opacity: 1; pointer-events: auto; transform: none;
   transition-delay: 0s;
@@ -50,6 +51,7 @@
   min-height: 35px; border-radius: 8px; background: var(--side); color: var(--dim); flex: none;
   border: 1px solid var(--hair);
 }
+:root[data-theme="dark"] .drop-nav-search { background: var(--bg); }
 .drop-nav-search:focus-within { border-color: var(--accent); }
 .drop-nav-search svg { width: 14px; height: 14px; flex: none; }
 .drop-nav-search input {
@@ -68,6 +70,7 @@
 }
 .drop-nav-row svg { flex: none; }
 .drop-nav-row:hover, .drop-nav-row[aria-current=true] { background: var(--side); }
+:root[data-theme="dark"] .drop-nav-row:hover { background: var(--user); }
 .drop-nav-row[aria-current=true] { box-shadow: inset 0 0 0 1px var(--hair-2); }
 .drop-nav-name { overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 540; }
 .drop-nav-row[aria-current=true] .drop-nav-name { font-weight: 670; }
