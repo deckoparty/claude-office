@@ -4,10 +4,13 @@ import { GENERAL_SCOPE, lastOfficeScope, officePlan, officeStatus } from '../lib
 import { pickLiveRun, safeOfficeNote } from '../lib/workPulse';
 import type { Project } from '../types';
 import { useStore } from '../store';
+import { DesignCard, DesignStage } from './DesignReview';
+import { designRecord, readDesignComparison, type DesignTarget } from '../lib/designComparison';
 import { inTauri } from '../lib/bridge';
 import { providerName } from '../lib/providers';
 import { EnginePicker } from './EngineSettings';
 import { ConversationAnswer, ConversationLatest, ConversationPresence, ConversationUser, atNewest, draftPrompt, welcomePrompt } from './ConversationParts';
+import { syncConversationFade } from './conversationScroll';
 import { Composer, type Attachment } from './Composer';
 import { Popover } from './Popover';
 import { NewDropMark } from './NewDropAction';
@@ -16,16 +19,17 @@ import { ProjectMark } from './ProjectMark';
 import { readSpaceIdentity, type SpaceIdentitySource } from '../lib/spaceIdentity';
 import { pulseColors } from '../lib/pulseColor';
 import type { AgentMood } from '../lib/persona';
-import { BackIcon, ChevronIcon, CloseIcon, FolderLinkIcon, ListIcon, MoreIcon, RefreshIcon, ScreenIcon, SearchIcon, ShieldIcon, StopIcon } from './Icons';
+import { BackIcon, ChevronIcon, CloseIcon, FolderLinkIcon, ListIcon, MessageIcon, MoreIcon, RefreshIcon, ScreenIcon, SearchIcon, ShieldIcon, StopIcon } from './Icons';
 import './OfficeDesk.css';
 
 const withoutTurns: OfficeTurn[] = [];
 
 interface Props { hidden: boolean; overlay: boolean; navigatorPinned?: boolean; onDrops: (source: HTMLElement) => void; onNew: () => void; onPersona: () => void; onEngines: () => void }
-interface StageFocus { project: string; task?: string; direct?: boolean; automatic?: boolean; fromWatch?: boolean; returnTo?: HTMLElement }
+interface StageFocus { project: string; task?: string; direct?: boolean; automatic?: boolean; returnTo?: HTMLElement }
 
 export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, onPersona, onEngines }: Props) {
-  const turns = useStore(s => s.data.office ?? withoutTurns);
+  const data = useStore(s => s.data);
+  const turns = data.office ?? withoutTurns;
   const projects = useStore(s => s.data.projects);
   const projectRunning = useStore(s => s.directRunning);
   const byId = useMemo(() => new Map(projects.map(space => [space.id, space])), [projects]);
@@ -41,6 +45,10 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
   const [files, setFiles] = useState<Attachment[]>([]);
   const [dragging, setDragging] = useState(false);
   const [stage, setStage] = useState<StageFocus>();
+  const [chatOnly, setChatOnly] = useState(false);
+  const [foldedStage, setFoldedStage] = useState<Pick<StageFocus, 'task'|'project'|'direct'>>();
+  const [designView, setDesignView] = useState<{ target: DesignTarget; trigger: HTMLElement; full?: boolean }>();
+  const comparing = designView && designRecord(data,designView.target);
   const [stageList, setStageList] = useState<HTMLButtonElement | null>(null);
   const [taskMenu, setTaskMenu] = useState<{ id: string; anchor: HTMLButtonElement }>();
   const [expanded, setExpanded] = useState(false);
@@ -55,7 +63,8 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
   const directSuppressed = useRef(new Set<string>());
   const current = stage && projects.find(p => p.id === stage.project);
   const movingStage = !!stage && !!current;
-  const empty = !turns.length && !movingStage;
+  const stageVisible = movingStage || !!comparing;
+  const empty = !turns.length && !stageVisible;
   const runs = useMemo(() => turns.flatMap(t => t.runs), [turns]);
   const runningTurns = runs.filter(r => r.state === 'running');
   // A Drop may have been started from its own conversation. Observe that same
@@ -91,15 +100,18 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
       setEngineOpen(false);
       setTaskMenu(undefined);
       setStage(undefined);
+      setDesignView(undefined);
       setStageList(null);
       setExpanded(false);
     }
   }, [hidden]);
 
+  useEffect(() => { if (designView && !comparing) setDesignView(undefined); }, [designView, comparing]);
+
   useEffect(() => {
     if (stage?.automatic && small) { setStage(undefined); setStageList(null); return; }
     for (const id of directSuppressed.current) if (!directProjects.includes(id)) directSuppressed.current.delete(id);
-    if (stage || !roomy || small || hidden || overlay || scopeMenu || engineOpen || taskMenu) return;
+    if (stage || comparing || chatOnly || !roomy || small || hidden || overlay || scopeMenu || engineOpen || taskMenu) return;
     const live = pickLiveRun(turns, new Set(byId.keys()), suppressed.current);
     if (live?.project) setStage({ task: live.id, project: live.project, automatic: true });
     else {
@@ -108,7 +120,7 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
     }
     // Automatic split never focuses or remounts the composer. Only opting in to
     // a stage on a narrow screen changes focus.
-  }, [stage, roomy, small, hidden, overlay, scopeMenu, engineOpen, taskMenu, turns, byId, projectRunning]);
+  }, [stage, roomy, small, hidden, overlay, scopeMenu, engineOpen, taskMenu, turns, byId, projectRunning, comparing, chatOnly]);
   useEffect(() => {
     if (hidden || !matchMedia('(pointer: fine)').matches) return;
     const frame = requestAnimationFrame(() => {
@@ -118,23 +130,32 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
   }, [hidden]);
 
   useLayoutEffect(() => {
-    if (!userFollowing || !scroll.current || !content.current || hidden || (movingStage && (small || expanded))) return;
+    if (!userFollowing || !scroll.current || !content.current || hidden || (stageVisible && (small || (comparing ? designView?.full : expanded)))) return;
     const el = scroll.current;
-    const follow = () => el.scrollTo({ top: el.scrollHeight });
+    const follow = () => { el.scrollTo({ top: el.scrollHeight }); syncConversationFade(el); };
     follow();
     const ro = new ResizeObserver(follow);
     ro.observe(content.current);
     return () => ro.disconnect();
-  }, [hidden, userFollowing, empty, movingStage, expanded, small]);
+  }, [hidden, userFollowing, empty, stageVisible, expanded, small, designView?.full]);
+
+  const closeDesign = () => {
+    const trigger = designView?.trigger;
+    setDesignView(undefined);
+    requestAnimationFrame(() => (trigger?.isConnected && trigger.getClientRects().length
+      && !trigger.closest('[hidden],[inert]') ? trigger : field.current)?.focus({ preventScroll:true }));
+  };
 
   const closeStage = () => {
     const old = stage?.returnTo;
-    const restoreWatch = stage?.fromWatch;
+    if (stage) setFoldedStage({project:stage.project, task:stage.task, direct:stage.direct});
+    setChatOnly(true);
     suppressed.current = new Set(runningTurns.flatMap(run => run.execution ? [run.execution] : []));
     directSuppressed.current = new Set(directProjects);
     setStageList(null);
     setStage(undefined); setExpanded(false);
-    requestAnimationFrame(() => (old?.isConnected ? old : (restoreWatch && watchButton.current) || field.current)?.focus());
+    requestAnimationFrame(() => (old?.isConnected && old.getClientRects().length && !old.closest('[hidden],[inert]')
+      ? old : watchButton.current || field.current)?.focus({ preventScroll:true }));
   };
   useEffect(() => {
     if (!movingStage) return;
@@ -152,14 +173,22 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
     if (r.project === null || !projects.some(p => p.id === r.project)) return;
     setTaskMenu(undefined);
     setStageList(null);
-    setStage({ task: r.id, project: r.project, fromWatch: source === watchButton.current, returnTo: source });
+    setDesignView(undefined);
+    setChatOnly(false);
+    suppressed.current.clear();
+    directSuppressed.current.clear();
+    setStage({ task: r.id, project: r.project, returnTo: source });
     if (narrow.current || expanded) requestAnimationFrame(() => stageClose.current?.focus());
   };
   const openDirectStage = (id: string, source: HTMLElement) => {
-    if (!directProjects.includes(id)) return;
+    if (!byId.has(id) || !directProjects.includes(id) && !(foldedStage?.direct && foldedStage.project === id)) return;
     setStageList(null);
     setTaskMenu(undefined);
-    setStage({ project:id, direct:true, fromWatch:source === watchButton.current, returnTo:source });
+    setDesignView(undefined);
+    setChatOnly(false);
+    suppressed.current.clear();
+    directSuppressed.current.clear();
+    setStage({ project:id, direct:true, returnTo:source });
     if (narrow.current || expanded) requestAnimationFrame(() => stageClose.current?.focus());
   };
 
@@ -191,7 +220,7 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
     setError('');
     field.current?.focus();
   };
-  const chatHidden = movingStage && (small || expanded);
+  const chatHidden = stageVisible && (small || (comparing ? !!designView?.full : expanded));
   const canPreview = (r: OfficeRun) => projects.some(p => p.id === r.project);
   const stagedRun = stage?.task ? runs.find(r => r.id === stage.task) : undefined;
   const switchable = runningTurns.filter(r => r.id !== stagedRun?.id && r.project !== null && canPreview(r));
@@ -223,14 +252,26 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
   const activeDrops = new Set([...directProjects, ...runningTurns.flatMap(r => r.project === null ? [] : [r.project])]).size;
   const statusLabel = mood === 'working' ? activeDrops > 1 ? `방울 ${activeDrops}개 작업 중` : activeDrops ? '작업 중' : '답변 중'
     : mood === 'attention' ? '확인할 일 있음' : '';
-  const watchable = !movingStage && pickLiveRun(turns, new Set(byId.keys()), new Set());
+  const live = !movingStage && pickLiveRun(turns, new Set(byId.keys()), new Set());
   const otherDirect = directProjects.filter(id => id !== current?.id);
+  const lastRun = foldedStage?.task && runs.find(r => r.id === foldedStage.task && r.project === foldedStage.project
+    && byId.has(foldedStage.project) && r.state !== 'review');
+  const lastDirect = foldedStage?.direct && byId.has(foldedStage.project) ? foldedStage.project : undefined;
   const switchCount = switchable.length + otherDirect.length;
   const presence = <ConversationPresence profile={profile} mood={mood} hero={empty} status={statusLabel} settings={onPersona}
-    aside={!movingStage && (watchable || otherDirect.length > 0) && <button ref={watchButton} type="button" className="office-task-action" aria-label="진행 중인 작업 보기"
-      onClick={e => watchable ? openStage(watchable, e.currentTarget) : openDirectStage(otherDirect[0], e.currentTarget)}><ScreenIcon />작업 보기</button>} />;
-  return <main hidden={hidden} className={'office-desk' + (movingStage ? ' with-stage' : '') + (chatHidden ? ' stage-full' : '')} aria-label="메인 대화">
-    {movingStage && current && <section className="office-preview" aria-label={`${current.name} 작업 화면`}>
+    aside={!stageVisible && (live || otherDirect.length > 0 || lastRun || lastDirect) && <button ref={watchButton} type="button"
+      className="office-task-action" aria-label={live || otherDirect.length ? '진행 중인 작업 보기' : '작업 화면 다시 보기'}
+      onClick={e => {
+        if (live) openStage(live, e.currentTarget);
+        else if (otherDirect[0]) openDirectStage(otherDirect[0], e.currentTarget);
+        else if (lastRun) openStage(lastRun, e.currentTarget);
+        else if (lastDirect) openDirectStage(lastDirect, e.currentTarget);
+      }}><ScreenIcon />작업 보기</button>} />;
+  return <main hidden={hidden} className={'office-desk' + (stageVisible ? ' with-stage' : '') + (chatHidden ? ' stage-full' : '')} aria-label="메인 대화">
+    {designView && comparing && <DesignStage key={designView.target.id} target={designView.target} projectName={comparing.project.name}
+      design={comparing.design} onClose={closeDesign}
+      expand={small ? undefined : { full: !!designView.full, toggle: () => setDesignView(d => d && ({...d, full: !d.full})) }} />}
+    {movingStage && current && <section hidden={!!comparing} className="office-preview" aria-label={`${current.name} 작업 화면`}>
       <header className="office-preview-title"><ProjectMark space={current} /><b>{current.name}</b>
         {switchCount > 0 && <button type="button" className="office-stage-secondary" aria-label={`다른 진행 작업 ${switchCount}개`}
           aria-haspopup="dialog" aria-expanded={!!stageList} onClick={e => setStageList(stageList ? null : e.currentTarget)}><ListIcon /><span>다른 작업</span></button>}
@@ -241,8 +282,10 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
         {stagedRun && mayResumeStage && <button className="office-stage-secondary" type="button"
           onClick={() => void resumeOffice(stagedRun.id)}><RefreshIcon /><span>{runState === 'error' ? '다시 시도' : '작업 이어가기'}</span></button>}
         {!small && <button type="button" className="iconbtn" onClick={() => setExpanded(v => !v)} aria-label={expanded ? '대화 함께 보기' : '작업 화면 크게 보기'} aria-pressed={expanded}><ScreenIcon /></button>}
-        <button ref={stageClose} type="button" className={small ? 'office-stage-secondary stage-back' : 'iconbtn'} aria-label="작업 화면 닫기"
-          title={small ? '대화로 돌아가기' : '작업 화면 닫기'} onClick={closeStage}>{small ? <><BackIcon /><span>대화</span></> : <CloseIcon />}</button>
+        <button ref={stageClose} type="button" className={'office-stage-secondary' + (small ? ' stage-back' : ' stage-chat-only')}
+          aria-label="채팅만 보기" title="작업 화면을 접고 채팅만 보기" onClick={closeStage}>
+          {small ? <BackIcon /> : <MessageIcon />}<span>{small ? '대화' : '채팅만 보기'}</span>
+        </button>
       </header>
       {stageList && switchCount > 0 && !overlay && <Popover anchor={stageList} align="right" minWidth={194} adaptive focusWithin
         floating onClose={() => setStageList(null)}>
@@ -261,7 +304,7 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
           })}
         </div>
       </Popover>}
-      <Progress project={current} hidden={hidden || overlay || !!scopeMenu || engineOpen || !!taskMenu || !!stageList} run={stagedRun} officeScope={!stage?.direct} />
+      <Progress project={current} hidden={hidden || overlay || !!scopeMenu || engineOpen || !!taskMenu || !!stageList || !!comparing} run={stagedRun} officeScope={!stage?.direct} />
     </section>}
     <section hidden={chatHidden} className={`chat office-thread${empty ? ' fresh' : ''}`} aria-label="메인 대화와 작업">
       {empty ? <div className="office-start">
@@ -276,9 +319,10 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
         </section>}
       </div> : <>
         {presence}
-        <div ref={scroll} className="office-scroll" onScroll={e => {
+        <div className="conversation-viewport">
+        <div ref={scroll} className="office-scroll conversation-reading" onScroll={e => {
           const el = e.currentTarget;
-          if (el.clientHeight) setUserFollowing(atNewest(el));
+          if (el.clientHeight) { syncConversationFade(el); setUserFollowing(atNewest(el)); }
         }}>
           <div ref={content} className="office-messages" role="log" aria-label="대화 기록" aria-live="polite" aria-relevant="additions">
             {turns.map(turn => <article key={turn.id} className="office-turn">
@@ -288,14 +332,18 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
                 picked={stage?.task === r.id} canPreview={canPreview(r)} onPreview={openStage}
                 menu={taskMenu?.id === r.id && !overlay ? taskMenu?.anchor : undefined}
                 onMenu={anchor => setTaskMenu(anchor ? { id: r.id, anchor } : undefined)}
+                onCompare={(target,trigger) => { setTaskMenu(undefined); setStageList(null); setDesignView({target,trigger}); }}
                 onStop={stopOffice} onResume={resumeOffice} onPrepare={prepareReview} />)}</ul>
             </article>)}
             {!turns.length && <p className="office-detached-empty">현재 작업 화면을 보면서 새 일을 맡길 수 있어요.</p>}
           </div>
         </div>
-        {!userFollowing && <ConversationLatest onClick={() => {
-          if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; setUserFollowing(true);
+        {!userFollowing && <ConversationLatest onClick={byKeyboard => {
+          if (scroll.current) { scroll.current.scrollTop = scroll.current.scrollHeight; syncConversationFade(scroll.current); }
+          setUserFollowing(true);
+          if (byKeyboard) field.current?.focus({ preventScroll: true });
         }} />}
+        </div>
         {draft}
       </>}
     </section>
@@ -350,11 +398,12 @@ interface TaskProps {
   menu?: HTMLButtonElement;
   onMenu: (anchor?: HTMLButtonElement) => void;
   onPreview: (r: OfficeRun, source: HTMLElement) => void;
+  onCompare: (target: DesignTarget, trigger: HTMLElement) => void;
   onStop: (id: string) => void;
   onResume: (id: string) => Promise<void>;
   onPrepare: (r: OfficeRun) => void;
 }
-function OfficeTask({ run, space, picked, canPreview, menu, onMenu, onPreview, onStop, onResume, onPrepare }: TaskProps) {
+function OfficeTask({ run, space, picked, canPreview, menu, onMenu, onPreview, onCompare, onStop, onResume, onPrepare }: TaskProps) {
   const [review, setReview] = useState(false);
   const reviewButton = useRef<HTMLButtonElement>(null);
   const reviewPanel = useRef<HTMLDivElement>(null);
@@ -373,6 +422,7 @@ function OfficeTask({ run, space, picked, canPreview, menu, onMenu, onPreview, o
     if (review) { setReview(false); reviewButton.current?.focus(); }
     else { setReview(true); requestAnimationFrame(() => reviewPanel.current?.focus()); }
   };
+  const design = run.state === 'done' && canPreview ? readDesignComparison(run.design) : undefined;
   const showRow = scoped || run.state !== 'done' || !run.answer;
   return <li className="office-task" data-state={run.state} data-scope={scoped ? 'space' : 'general'}>
     {showRow && <div className="office-task-row" data-picked={picked || undefined}>
@@ -385,7 +435,7 @@ function OfficeTask({ run, space, picked, canPreview, menu, onMenu, onPreview, o
           <ShieldIcon />{review ? '검토 닫기' : '검토하기'}
         </button> : canResume ? <button type="button" className="office-task-action" onClick={() => void onResume(run.id)}>
           <RefreshIcon />{resumeLabel}
-        </button> : canStage ? <button type="button" className="office-task-action" aria-label={`${run.title} 작업 화면 보기`}
+        </button> : canStage && !design ? <button type="button" className="office-task-action" aria-label={`${run.title} 작업 화면 보기`}
           aria-pressed={picked} onClick={e => onPreview(run, e.currentTarget)}><ScreenIcon />{run.state === 'done' ? '결과 보기' : '작업 보기'}</button>
           : canStop ? <button type="button" className="office-task-action" aria-label={scoped ? `${run.title} 작업 중지` : '응답 중지'} onClick={() => onStop(run.id)}>
             <StopIcon />중지</button> : null}
@@ -393,7 +443,9 @@ function OfficeTask({ run, space, picked, canPreview, menu, onMenu, onPreview, o
           title="작업 옵션" aria-haspopup="dialog" aria-expanded={!!menu} onClick={e => onMenu(menu ? undefined : e.currentTarget)}><MoreIcon /></button>}
       </div>
     </div>}
-    {run.answer && <ConversationAnswer text={run.answer} streaming={run.state === 'running'} />}
+    {(run.answer || design) && <ConversationAnswer text={run.answer ?? ''} streaming={run.state === 'running'}
+      after={design && run.project && <DesignCard design={design}
+        onOpen={trigger => onCompare({source:'main',project:run.project!,id:run.id},trigger)} />} />}
     {!needsReview && !isStopping && safeOfficeNote(run.state, run.note) && <p className="office-run-note"
       role={run.state === 'error' ? 'alert' : undefined}>{safeOfficeNote(run.state, run.note)}</p>}
     {needsReview && review && <div ref={reviewPanel} tabIndex={-1} className="office-review">
@@ -406,7 +458,7 @@ function OfficeTask({ run, space, picked, canPreview, menu, onMenu, onPreview, o
     {menu && hasMenu && <Popover anchor={menu} onClose={() => closeMenu()} align="right" minWidth={198} focusWithin adaptive floating>
       <section className="office-task-options" role="dialog" aria-label={scoped ? `${run.title} 작업 옵션` : '응답 옵션'}>
         {run.provider && <p><ListIcon /><span>사용한 엔진</span><b>{providerName(run.provider)}</b></p>}
-        {canStage && canResume && <button type="button" onClick={() => onPreview(run, menu)}><ScreenIcon />작업 화면 보기</button>}
+        {canStage && (canResume || design) && <button type="button" onClick={() => onPreview(run, menu)}><ScreenIcon />작업 화면 보기</button>}
         {canStage && canStop && <button type="button" className="danger" onClick={() => { closeMenu(true); onStop(run.id); }}><StopIcon />이 작업만 중지</button>}
       </section>
     </Popover>}

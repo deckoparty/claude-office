@@ -8,8 +8,10 @@ import { inTauri, saveAttachment } from '../lib/bridge';
 import { ChevronIcon, CloseIcon, HistoryIcon, PlusIcon, ScreenIcon, TrashIcon } from './Icons';
 import { Composer, type Attachment } from './Composer';
 import { ConversationAnswer, ConversationLatest, ConversationPresence, ConversationScope, ConversationUser, atNewest, draftPrompt, welcomePrompt } from './ConversationParts';
-import { getConversationPosition, rememberConversationPosition } from './conversationScroll';
+import { getConversationPosition, rememberConversationPosition, syncConversationFade } from './conversationScroll';
 import { Confirm } from './Confirm';
+import { DesignCard } from './DesignReview';
+import { readDesignComparison, type DesignTarget } from '../lib/designComparison';
 import { Popover } from './Popover';
 import { clearDraft, currentDraftId, draftId, readDraft, updateDraft, useDraft } from './chatDrafts';
 import { failureReply, lastInterruption } from './chatStatus';
@@ -66,6 +68,7 @@ interface ChatProps {
   focusOnOpen?: boolean;
   stageToggleRef: RefObject<HTMLButtonElement | null>;
   onStageToggle: () => void;
+  onCompare: (target: DesignTarget, trigger: HTMLElement) => void;
   onPersona: () => void;
   onEngineOverlay?: (open: boolean) => void;
   onEngineSettings?: () => void;
@@ -75,7 +78,7 @@ export function Chat(props: ChatProps) {
   return <Conversation key={props.project.id} {...props} />;
 }
 
-function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef, onStageToggle, onPersona, onEngineOverlay, onEngineSettings }: ChatProps) {
+function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef, onStageToggle, onPersona, onEngineOverlay, onEngineSettings, onCompare }: ChatProps) {
   const { send, stop, running, settings, newChat, openChat, deleteChat } = useStore();
   const id = currentDraftId(project);
   const { text, pending, sending, notice } = useDraft(id);
@@ -108,6 +111,7 @@ function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef,
     setAway(false);
     const el = viewport.current!;
     el.scrollTop = el.scrollHeight;
+    syncConversationFade(el);
   };
   const lastUser = project.messages.findLast(m => m.role === 'user');
   useLayoutEffect(() => {
@@ -116,6 +120,7 @@ function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef,
     following.current = prior?.follow ?? true;
     setAway(!following.current);
     viewport.current.scrollTop = following.current ? viewport.current.scrollHeight : prior?.top ?? 0;
+    syncConversationFade(viewport.current);
     lastUserSeen.current = lastUser?.id;
   }, [id, hidden]);
   useLayoutEffect(() => {
@@ -127,6 +132,7 @@ function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef,
     const el = viewport.current!;
     const observer = new ResizeObserver(() => {
       if (following.current && el.clientHeight) el.scrollTop = el.scrollHeight;
+      if (el.clientHeight) syncConversationFade(el);
     });
     observer.observe(el);
     observer.observe(el.firstElementChild!);
@@ -200,8 +206,8 @@ function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef,
     >
       <header className="direct-chat-head">
         <button ref={stageToggleRef} type="button" className="office-task-action direct-stage-toggle" aria-expanded={stageOpen}
-          aria-label={stageOpen ? '작업 닫기' : '작업 보기'} onClick={onStageToggle}>
-          <ScreenIcon /><span>{stageOpen ? '작업 닫기' : '작업 보기'}</span>
+          aria-label={stageOpen ? '채팅만 보기' : '작업 보기'} onClick={onStageToggle}>
+          <ScreenIcon /><span>{stageOpen ? '채팅만 보기' : '작업 보기'}</span>
         </button>
         <span className="panetools">
           <button ref={listBtn} className="iconbtn" aria-label={`대화 목록 (${count})`} aria-expanded={list} title="대화 목록"
@@ -222,9 +228,11 @@ function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef,
       <ConversationPresence profile={settings.persona} mood={active ? 'working' : interruption ? 'attention' : 'rest'}
         hero={hero} status={active ? '작업 중' : interruption ? '확인할 일 있음' : undefined} settings={onPersona} />
       {empty && <h2 className="direct-welcome-title">{welcomePrompt}</h2>}
-      <div id="transcript" className="msgs" hidden={empty} ref={viewport} role="log" aria-label="대화 기록" aria-live="polite" aria-relevant="additions"
+      <div className="conversation-viewport" hidden={empty}>
+      <div id="transcript" className="msgs conversation-reading" ref={viewport} role="log" aria-label="대화 기록" aria-live="polite" aria-relevant="additions"
         onScroll={({ currentTarget: el }) => {
           if (!el.clientHeight) return;
+          syncConversationFade(el);
           following.current = atNewest(el);
           rememberConversationPosition(id, el.scrollTop, following.current);
           setAway(!following.current);
@@ -233,9 +241,11 @@ function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef,
           {project.messages.map(m => {
             const failure = failureReply(project, m);
             if (m.role === 'user') return <ConversationUser key={m.id} at={m.at} files={m.files}>{m.text}</ConversationUser>;
+            const design = !failure && !(active && m === last) ? readDesignComparison(m.design) : undefined;
             return (
               failure ? <p key={m.id} className="office-run-note" role={m === last ? 'alert' : undefined}>{failure}</p>
-                : <ConversationAnswer key={m.id} text={m.text} streaming={active && m === last} direct />
+                : <ConversationAnswer key={m.id} text={m.text} streaming={active && m === last} direct
+                  after={design && <DesignCard design={design} onOpen={trigger => onCompare({source:'drop', project:project.id, id:m.id},trigger)} />} />
           ); })}
           {interruption && <div className="chat-interrupted" role="status">
             <span>{interruption === 'stopped' ? '작업을 중지했어요.' : '요청을 완료하지 못했어요.'}</span>
@@ -251,7 +261,11 @@ function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef,
           )}
         </div>
       </div>
-      {!empty && away && <ConversationLatest onClick={latest} />}
+      {!empty && away && <ConversationLatest onClick={byKeyboard => {
+        latest();
+        if (byKeyboard) field.current?.focus({ preventScroll: true });
+      }} />}
+      </div>
       <div className={'office-compose' + (hero ? ' hero-compose' : '')}>
       {notice && <div className="office-notice" role="alert"><span>{notice}</span>
         <button className="iconbtn" aria-label="알림 닫기" onClick={() => updateDraft(id, { notice: '' })}><CloseIcon /></button></div>}
