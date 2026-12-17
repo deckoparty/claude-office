@@ -68,7 +68,7 @@ export function AgentSettings({ profile, save, close }: { profile: AgentProfile;
       <span role="status">{notice}</span>
       <button type="button" className="agent-reset" onClick={() => { setDraft({ ...DEFAULT_PROFILE }); setNotice(''); }}
         disabled={JSON.stringify(draft) === JSON.stringify(DEFAULT_PROFILE)}>기본으로</button>
-      <button type="button" onClick={close}>닫기</button>
+      <button type="button" className="agent-dismiss" onClick={close}>닫기</button>
       <button type="submit" className="primary" disabled={!changed && !invalid}>저장</button>
     </div>
   </form>;

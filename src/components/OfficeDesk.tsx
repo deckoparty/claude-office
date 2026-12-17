@@ -55,7 +55,8 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
   const current = stage && projects.find(p => p.id === stage.project);
   const movingStage = !!stage && !!current;
   const empty = !turns.length && !movingStage;
-  const busy = turns.some(t => t.runs.some(r => r.state === 'running'));
+  const runningTurns = turns.flatMap(t => t.runs).filter(r => r.state === 'running');
+  const busy = runningTurns.length > 0;
   const hasAttention = turns.some(t => t.runs.some(r => r.state === 'review' || r.state === 'interrupted' || r.state === 'error'));
   const mood: AgentMood = busy ? 'working' : hasAttention ? 'attention' : 'rest';
   const displayName = agentName(profile);
@@ -178,13 +179,18 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
     </div>}
   </div>;
 
-  const statusLabel = mood === 'working' ? '작업 중' : mood === 'attention' ? '확인할 일 있음' : '';
+  const activeDrops = new Set(runningTurns.flatMap(r => r.project === null ? [] : [r.project])).size;
+  const statusLabel = mood === 'working' ? activeDrops > 1 ? `방울 ${activeDrops}개 작업 중` : activeDrops ? '작업 중' : '답변 중'
+    : mood === 'attention' ? '확인할 일 있음' : '';
   const presence = <header className="office-presence" data-home={empty || undefined}>
         <button type="button" className="office-persona-button" onClick={onPersona}
           aria-label="내 에이전트 꾸미기" title={displayName + ' 꾸미기'}>
           <PersonalAgent profile={profile} mood={mood} size="presence" reactive />
         </button>
-        {(statusLabel || profile.name) && <span className="office-persona-state" data-mood={mood}>{statusLabel || displayName}</span>}
+        <span className="office-persona-state" data-mood={mood}>
+          <span hidden={!!statusLabel || !profile.name}>{displayName}</span>
+          <span role="status" aria-live="polite">{statusLabel}</span>
+        </span>
       </header>;
   return <main hidden={hidden} className={'office-desk' + (movingStage ? ' with-stage' : '') + (chatHidden ? ' stage-full' : '')} aria-label="메인 대화">
     {movingStage && current && <section className="office-preview" aria-label={`${current.name} 작업 화면`}>

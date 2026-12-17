@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from './store';
-import { UsageBar } from './components/UsageBar';
 import { Chat } from './components/Chat';
 import { Progress } from './components/Progress';
 import { Home } from './components/Home';
@@ -304,7 +303,6 @@ export default function App() {
         ) : null}
 
         <div className="shell-floats" />
-        <UsageBar />
       </div>
       {modal && <ModalScope key={modal} close={closeModal} restore={lastShellFocus.current}>
         {modal === 'settings' && settings && <Settings close={closeModal} theme={theme} setTheme={setTheme} initial={settings} />}

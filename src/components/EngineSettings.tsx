@@ -135,7 +135,7 @@ export function EnginePicker({ project, direct = false, onOpen, onSettings }: {
     finally { setSaving(false); }
   };
   return <>
-    <button className="office-engine-control" type="button" aria-label={current ? '엔진 선택: ' + label : label}
+    <button className="office-engine-control" type="button" aria-label={current ? '엔진 선택: ' + label + (unavailable && !unsupported ? ' · 설치 확인' : '') : label}
       aria-haspopup="dialog" aria-expanded={visible} aria-controls={visible ? id : undefined} title={pendingCaption ? '이 대화는 기존 엔진으로 이어가요.' : undefined}
       onClick={e => {
         if (visible) { close(); return; }

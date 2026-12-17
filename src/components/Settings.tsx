@@ -1,40 +1,88 @@
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { inTauri, openPath } from '../lib/bridge';
 import { APP_NAME } from '../lib/names';
+import { agentName } from '../lib/persona';
+import { providerName } from '../lib/providers';
 import { AgentSettings } from './AgentSettings';
 import { EngineSettings } from './EngineSettings';
 import { SettingSwitch, SettingTick } from './SettingControls';
-import { FolderIcon } from './Icons';
+import { BackIcon, ChevronIcon, CloseIcon, FolderIcon } from './Icons';
+import { SettingsNavIcon } from './SettingsNavIcon';
 import './SpaceSettings.css';
 
 const TABS = [
   { id: 'agent', name: '내 에이전트' }, { id: 'engines', name: '엔진' },
   { id: 'general', name: '일반' }, { id: 'store', name: '저장·복구' },
 ] as const;
+const GROUPS = [TABS.slice(0, 2), TABS.slice(2)] as const;
 export type SettingsTab = (typeof TABS)[number]['id'];
 export type ColorMode = 'system' | 'light' | 'dark';
 const THEMES: { id: ColorMode; name: string }[] = [
   { id: 'system', name: '시스템' }, { id: 'light', name: '밝게' }, { id: 'dark', name: '어둡게' },
 ];
 
+const settingsWidth = '(max-width: 759px)';
+
 export function Settings({ close, theme, setTheme, initial = 'general' }: { close: () => void; theme: ColorMode; setTheme: (t: ColorMode) => void; initial?: SettingsTab }) {
   const { data, settings, setSettings, goHome } = useStore();
-  const [tab, setTab] = useState<SettingsTab>(initial);
+  const [compact, setCompact] = useState(() => window.matchMedia(settingsWidth).matches);
+  const [selected, setSelected] = useState<SettingsTab | null>(() => initial === 'general' ? null : initial);
+  const tab = selected ?? 'general';
+  const index = compact && selected === null;
   const [storageNotice, setStorageNotice] = useState('');
+  const dialog = useRef<HTMLDivElement>(null);
+  const transition = useRef(false);
+  const returnTo = useRef<SettingsTab>('general');
+  useEffect(() => {
+    const media = window.matchMedia(settingsWidth);
+    const update = () => setCompact(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  useLayoutEffect(() => {
+    if (!transition.current) return;
+    transition.current = false;
+    if (!compact) return;
+    const focus = index ? `[data-setting-category="${returnTo.current}"]` : '.settings-back';
+    dialog.current?.querySelector<HTMLButtonElement>(focus)?.focus();
+  }, [compact, index, selected]);
   const notClaude = settings.engine !== 'claude' && !data.projects.some(p => p.engine === 'claude' || p.agent === 'claude');
   const pending = data.office?.flatMap(t => t.runs).filter(r => r.state === 'interrupted').length ?? 0;
 
-  return <div className="overlay" onMouseDown={e => e.target === e.currentTarget && close()}>
-    <div className="modal settings office-settings space-settings" role="dialog" aria-label="설정">
-      <nav className="setnav" aria-label="설정 항목">
-        <h3>{APP_NAME} 설정</h3>
-        {TABS.map(t => <button key={t.id} className={tab === t.id ? 'on' : ''}
-          aria-current={tab === t.id || undefined} data-modal-focus={tab === t.id || undefined}
-          onClick={() => setTab(t.id)}>{t.name}</button>)}
-      </nav>
+  const value = (id: SettingsTab) => id === 'agent' ? agentName(settings.persona)
+    : id === 'engines' ? settings.engine ? providerName(settings.engine) : '미선택'
+      : id === 'general' ? THEMES.find(t => t.id === theme)?.name
+        : pending ? `복구 ${pending}개` : undefined;
+  const select = (id: SettingsTab) => { returnTo.current = id; transition.current = true; setSelected(id); };
+  const back = () => { returnTo.current = tab; transition.current = true; setSelected(null); };
 
-      <div className="setbody">
+  return <div className="overlay" onMouseDown={e => e.target === e.currentTarget && close()}>
+    <div ref={dialog} className="modal settings office-settings space-settings" data-layout={compact ? index ? 'index' : 'detail' : 'desktop'}
+      role="dialog" aria-label="설정" onKeyDown={e => {
+        if (e.key === 'Escape' && compact && !index && !e.defaultPrevented && !e.nativeEvent.isComposing && !dialog.current?.querySelector('[aria-expanded=true]')) {
+          e.preventDefault(); e.stopPropagation(); back();
+        }
+      }}>
+      {compact && <header className="compact-setting-head">
+        {!index && <button type="button" className="iconbtn settings-back" aria-label="설정 항목으로 돌아가기" onClick={back}><BackIcon /></button>}
+        <h3>{index ? '설정' : TABS.find(t => t.id === tab)?.name}</h3>
+        <button type="button" className="iconbtn settings-dismiss" aria-label="설정 닫기" onClick={close}><CloseIcon /></button>
+      </header>}
+      {(!compact || index) && <nav className="setnav" aria-label="설정 항목">
+        {!compact && <h3>{APP_NAME} 설정</h3>}
+        {GROUPS.map((group, i) => <div className="settings-nav-group" key={group[0].id}>
+          {group.map((t, order) => <button key={t.id} className={!compact && tab === t.id ? 'on' : ''}
+            aria-current={!compact && tab === t.id || undefined} data-modal-focus={compact ? i === 0 && order === 0 || undefined : tab === t.id || undefined}
+            data-setting-category={t.id} onClick={() => select(t.id)}>
+            <SettingsNavIcon section={t.id} />
+            <span className="settings-nav-label">{t.name}</span>
+            {compact && <><span className="settings-nav-value">{value(t.id)}</span><ChevronIcon /></>}
+          </button>)}
+        </div>)}
+      </nav>}
+
+      {!index && <div className="setbody">
         <div className="settings-panel" data-group={tab} key={tab}>
           {tab === 'agent' && <AgentSettings profile={settings.persona} save={persona => setSettings({ persona })} close={close} />}
           {tab === 'engines' && <EngineSettings />}
@@ -70,8 +118,8 @@ export function Settings({ close, theme, setTheme, initial = 'general' }: { clos
             <p className="settings-detail">실행 중인 앱을 최소화하면 작업이 계속돼요. 앱을 완전히 닫으면 작업을 멈추고, 다시 열었을 때 저장된 요청부터 이어갈 수 있어요.</p>
           </section>}
         </div>
-        {tab !== "agent" && <footer className="settings-footer"><button type="button" onClick={close}>닫기</button></footer>}
-      </div>
+        {!compact && tab !== 'agent' && <footer className="settings-footer"><button type="button" onClick={close}>닫기</button></footer>}
+      </div>}
     </div>
   </div>;
 }

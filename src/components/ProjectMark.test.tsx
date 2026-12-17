@@ -3,10 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { ProjectMark } from './ProjectMark';
 
 describe('Toru Drop icons', () => {
-  it('uses the same water-drop outline with distinct saved motifs, not external markup', () => {
+  it('uses the same spherical outline with distinct saved motifs, not external markup', () => {
     const a = renderToStaticMarkup(<ProjectMark space={{ id: 'decko', name: '덱코', identity: { version: 1, motif: 'layers', tone: 'ochre' } }} />);
     const b = renderToStaticMarkup(<ProjectMark space={{ id: 'twillroom', name: '이름 변경', identity: { version: 1, motif: 'weave', tone: 'lilac' } }} />);
-    expect(a.match(/<path data-drop-frame="" d="([^"]+)"/)?.[1]).toBe(b.match(/<path data-drop-frame="" d="([^"]+)"/)?.[1]);
+    for (const svg of [a,b]) {
+      expect(svg).toContain('<circle data-drop-frame="" cx="12" cy="12" r="10.05"');
+      expect(svg).not.toContain('<path data-drop-frame');
+      expect(svg).toContain('translate(3.48 3.48) scale(.71)');
+    }
     expect(a).toContain('<radialGradient');
     expect(a.match(/<radialGradient id="([^"]+)"/)?.[1]).toBe(a.match(/fill="url\(#([^)]+)\)/)?.[1]);
     expect(a).toContain('data-drop-shine');

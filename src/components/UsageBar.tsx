@@ -15,8 +15,7 @@ const windows: Record<string, string> = { five_hour: '5시간', seven_day: '7일
 function useEngineSelection() {
   const main = useStore(s => s.view !== 'work');
   const engine = useStore(s => main ? s.settings.engine : conversationEngine(s.settings.engine, s.data.projects.find(p => p.id === s.activeId)));
-  const installation = useStore(s => !engine ? undefined : main ? s.agents[engine]?.office_installed : s.agents[engine]?.installed);
-  return { engine, installation };
+  return engine;
 }
 
 function TokenValue({ value }: { value?: number }) {
@@ -25,7 +24,7 @@ function TokenValue({ value }: { value?: number }) {
 
 /** Account limits are supplied opportunistically by the CLI, not polled or estimated. */
 export function UsageControl({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) {
-  const { engine } = useEngineSelection();
+  const engine = useEngineSelection();
   const byEngine = useStore(s => s.data.usageByEngine);
   const source = useStore(s => s.rateLimits);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
@@ -97,19 +96,4 @@ export function UsageControl({ onOpenChange }: { onOpenChange?: (open: boolean) 
       </section>
     </Popover>}
   </>;
-}
-
-/** Only activity status stays in the footer; usage lives in the upper toolbar. */
-export function UsageBar() {
-  const { engine, installation } = useEngineSelection();
-  const running = useStore(s => s.running.length);
-  const turns = useStore(s => s.data.office);
-  const runs = turns?.flatMap(t => t.runs) ?? [];
-  const general = runs.some(r => r.project === null && r.state === 'running');
-  const review = runs.filter(r => r.state === 'review').length;
-  const statuses = [running ? `작업 ${running}개 진행 중` : '', general ? '답변 중' : '', review ? `검토 대기 ${review}개` : ''].filter(Boolean);
-  const status = statuses.join(' · ') || (!inTauri ? '브라우저 미리보기' : !engine ? '실행기를 선택해 주세요' : installation === false ? '실행기 설치 필요' : '대기 중');
-  return <footer className="space-status" data-busy={running || general || undefined} role="status" aria-live="polite">
-    <i aria-hidden="true" /><span>{status}</span>
-  </footer>;
 }
