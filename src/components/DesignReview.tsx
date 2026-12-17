@@ -21,11 +21,11 @@ function Check() {
 export function DesignCard({ design, onOpen }: { design: DesignComparison; onOpen: (trigger: HTMLElement) => void }) {
   const chosen = design.options.find(o => o.path === design.choice?.path && o.sha256 === design.choice?.sha256);
   return <button type="button" className="design-card"
-    aria-label={chosen ? `${design.title} 시안 다시 보기. 선택: ${chosen.label}` : `${design.title}, 시안 ${design.options.length}개 보기`}
+    aria-label={chosen ? `${design.title} 시안 다시 보기. 선택: ${chosen.label}` : `${design.title}, 시안 ${design.options.length}개 비교`}
     onClick={e => onOpen(e.currentTarget)}>
     <DesignIcon />
     <span className="design-card-caption"><b>{design.title}</b>
-      <small>{chosen ? <>선택 · {chosen.label}</> : `시안 ${design.options.length}개 · 비교하기`}</small>
+      <small>{chosen ? <>선택 · {chosen.label}</> : `${design.options.length}개 비교하기`}</small>
     </span>
     <ChevronIcon />
   </button>;
@@ -128,7 +128,7 @@ export function DesignStage({ target, projectName, design, onClose, expand }: {
       </div>
       {unavailable ? <button type="button" className="design-secondary" onClick={() => retry(n => n + 1)}><RefreshIcon />다시 확인</button>
         : <button type="button" className="design-confirm primary" disabled={saving || !choice || !allReady || confirmed} onClick={() => void save()}>
-          {saving ? '기록하는 중…' : confirmed ? '선택 기록됨' : '이 시안 선택'}
+          {saving ? '기록하는 중…' : confirmed ? '선택 기록됨' : '이 안 선택'}
         </button>}
     </footer>
   </section>;

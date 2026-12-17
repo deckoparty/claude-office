@@ -54,6 +54,8 @@ export interface NewSession {
   continuePrev?: boolean;
   /** Keep the main conversation in view when creating a scratch project. */
   background?: boolean;
+  /** Fixed only after a durable user-approved proposal. */
+  managedId?: string;
 }
 
 const QUOTED_PATH = /["'“]([A-Za-z]:[\\/][^"'”\r\n]+)["'”]/; // 공백이 든 경로는 따옴표로 감싼다
@@ -165,6 +167,8 @@ interface Store {
   submitOffice: (text: string, selection?: string | null, files?: File[]) => Promise<string>;
   resumeOffice: (id: string) => Promise<void>;
   stopOffice: (id: string) => void;
+  resolveProposal: (turn: string, proposal: string, project?: string) => Promise<void>;
+  dismissProposal: (turn: string, proposal: string) => Promise<void>;
   saveError: boolean;
   retrySave: () => Promise<void>;
   saveDesignChoice: (ref: DesignTarget, path: string, sha256: string) => Promise<void>;
@@ -242,9 +246,9 @@ export const useStore = create<Store>((set, get) => {
     get: () => ({ ...get(), installed: id => !!get().agents[id]?.office_installed }),
     commit, persist, issue: uid, log: act,
     parse: raw => parseMarkers(raw).text,
-    create: (request) => get().createSession({
+    create: (title, managedId) => get().createSession({
       sectionId: get().data.sections[0]?.id ?? '', newSectionName: get().data.sections.length ? undefined : '방울',
-      title: titleFrom(request), prompt: '', folder: '', background: true,
+      title, prompt: '', folder: '', background: true, managedId,
     }),
     running: (add, id) => set(s => ({ running: add ? [...new Set([...s.running, id])] : s.running.filter(p => p !== id) })),
     usage: countUsage, rateLimit: setLimit,
@@ -343,6 +347,8 @@ export const useStore = create<Store>((set, get) => {
     submitOffice: office.submit,
     resumeOffice: office.resume,
     stopOffice: office.stop,
+    resolveProposal: office.resolveProposal,
+    dismissProposal: office.dismissProposal,
     startWork(ids) {
       const targets = [...new Set(ids)].filter(id => get().data.projects.some(p => p.id === id));
       if (!targets.length) return;
@@ -401,7 +407,14 @@ export const useStore = create<Store>((set, get) => {
     },
 
     async createSession(n) {
-      const id = uid('proj');
+      if (n.managedId && (!n.background || n.folder !== '' || n.prompt || !/^proj_[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(n.managedId)))
+        throw new Error('저장된 새 방울 요청을 확인해 주세요.');
+      const id = n.managedId ?? uid('proj');
+      const existing = n.managedId && get().data.projects.find(p=>p.id===id);
+      if (existing) {
+        if (existing.imported || !existing.dir.startsWith('projects/')) throw new Error('이전에 연결한 다른 폴더는 사용하지 않았어요.');
+        return existing;
+      }
       const linked = (n.folder ?? findPath(n.prompt)) || undefined;
       const sectionName = n.newSectionName?.trim();
       const sectionId = sectionName ? uid('sec') : n.sectionId;
@@ -423,6 +436,8 @@ export const useStore = create<Store>((set, get) => {
           ? '선택한 폴더를 열 수 없어요. 경로와 접근 권한을 확인하거나 다른 폴더를 골라 주세요.'
           : '새 작업 폴더를 만들 수 없어요. 저장 공간과 접근 권한을 확인해 주세요.');
       }
+      const already = n.managedId && get().data.projects.find(p=>p.id===id);
+      if (already) return already;
       checkSection(); // 기다리는 동안 지워진 섹션에 새 세션을 저장하지 않는다.
       const used = new Set(get().data.projects.map(p => spaceIdentityKey(spaceIdentityFor(p))));
       const project: Project = {

@@ -15,8 +15,8 @@ vi.mock('./bridge', () => ({ inTauri: true, runChat, officeReceipt, readDesignIm
 const target = (id: string, name: string, dir = 'projects/' + id) => ({ id, name, dir, messages: [], activity: [] } as unknown as Project);
 const taskKey = () => 'office_b886f149-23ca-45cf-a2ac-1c37e345b66e';
 let save: ReturnType<typeof vi.fn<() => Promise<void>>>;
-function setup(projects = [target('t', '트윌룸'), target('d', '덱코'), target('l', '덱코랜드')]) {
-  const data = { version: 3, projects, sections: [], today: [], usage: { runs: 0, costUsd: 0, inputTokens: 0, outputTokens: 0, cacheTokens: 0 } } as OfficeData;
+function setup(projects = [target('t', '트윌룸'), target('d', '덱코'), target('l', '덱코랜드')], restore?:OfficeData) {
+  const data = restore ?? { version: 3, projects, sections: [], today: [], usage: { runs: 0, costUsd: 0, inputTokens: 0, outputTokens: 0, cacheTokens: 0 } } as OfficeData;
   const state = { data, ready: true, running: [] as string[], settings: { engine: 'claude', saver:true, team:false, persona: DEFAULT_PROFILE } satisfies Settings as Settings, installed: (_id: Provider) => true };
   const persist = vi.fn<() => Promise<void>>().mockResolvedValue();
   save = persist;
@@ -24,7 +24,11 @@ function setup(projects = [target('t', '트윌룸'), target('d', '덱코'), targ
   const api = createOffice({
     get: () => state,
     commit: fn => fn(data), persist, issue: k => k === 'office' ? 'office_b886f149-23ca-45cf-a2ac-' + String(++sequence).padStart(12,'0') : k + '_' + ++sequence,
-    create: async text => { const p = target('new', text); data.projects.push(p); return p; },
+    create: async (text, id) => {
+      const existing=data.projects.find(p=>p.id===id);
+      if (existing) return existing;
+      const p = target(id, text); data.projects.push(p); return p;
+    },
     running: (on, id) => { state.running = on ? [...state.running, id] : state.running.filter(p => p !== id); },
     log: (id, a) => data.projects.find(p => p.id === id)?.activity.push({ ...a, id: String(++sequence), at: '' }),
     usage: vi.fn(), parse: text => text.replace(/\[\[.*\]\]/g, '').trim(),
@@ -148,11 +152,20 @@ describe('main execution without a Claude installation', () => {
     await api.submit('트윌룸 점검. 덱코 정리.');
     await vi.waitFor(() => expect(tasks().map(r => [r.provider, r.state])).toEqual([['codex','done'],['claude','done']]));
     state.settings.engine = 'codex';
-    await api.submit('덱코 정리 이어가기');
+    await api.submit('덱코 새 기획을 테스트해 줘.');
     await vi.waitFor(() => expect(tasks().at(-1)).toMatchObject({ provider: 'codex', state: 'done' }));
     data.projects.find(p => p.id === 't')!.engine = 'gemini';
     await expect(api.submit('트윌룸 확인')).rejects.toThrow('직접 열어서');
     expect(runChat).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not block unrelated work when one routed Drop uses a non-office engine', async () => {
+    const {api,data,tasks}=setup();
+    data.projects.find(p=>p.id==='t')!.engine='gemini';
+    await api.submit('트윌룸 입고를 확인해 줘. 덱코 화면을 고쳐 줘.');
+    await vi.waitFor(()=>expect(tasks().map(r=>[r.project,r.state,r.provider])).toEqual([['t','error','gemini'],['d','done','claude']]));
+    expect(tasks()[0].note).toContain('해당 방울을 직접 열어서');
+    expect(runChat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({project:'projects/d',provider:'claude'}));
   });
 
   it('starts Codex directly, then resumes the same project and engine after a default change', async () => {
@@ -172,7 +185,7 @@ describe('main execution without a Claude installation', () => {
     await api.resume(tasks()[1].id);
     await vi.waitFor(() => expect(tasks()[1].state).toBe('done'));
     expect(runChat).toHaveBeenNthCalledWith(3, expect.objectContaining({ provider: 'codex', resume: sid }));
-    await expect(api.submit('트윌룸 한 번 더 확인')).rejects.toThrow('다른 실행기로 바꾸지 않았어요.');
+    await expect(api.submit('트윌룸 새 화면을 확인해 줘.')).rejects.toThrow('다른 실행기로 바꾸지 않았어요.');
     expect(runChat).toHaveBeenCalledTimes(3);
   });
 
@@ -233,9 +246,70 @@ describe('spaces and general conversation', () => {
     const { api, data, tasks } = setup([]);
     await expect(api.submit('이 파일을 읽어 줘.', undefined, [new File(['demo'],'sample.txt')])).rejects.toThrow('방울 하나');
     expect(data.projects).toEqual([]);
-    await api.submit('작업 시안 초안', null);
+    const turn = await api.submit('새 날씨 달력 앱을 만들어 줘.');
+    const idea = data.office?.at(-1)?.proposals?.[0];
+    expect(idea).toMatchObject({kind:'new',title:'날씨 달력 앱',state:'waiting'});
+    expect(data.projects).toEqual([]);
+    expect(runChat).not.toHaveBeenCalled();
+    await Promise.all([api.resolveProposal(turn,idea!.id),api.resolveProposal(turn,idea!.id)]);
     await vi.waitFor(() => expect(tasks()[0].state).toBe('done'));
     expect(data.projects).toHaveLength(1);
     expect(tasks()[0].project).toBe(data.projects[0].id);
+    expect(runChat).toHaveBeenCalledTimes(1);
+    await api.resolveProposal(turn,idea!.id);
+    expect(runChat).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('independent agent routing and recovery', () => {
+  it('retains a continuing task engine but never pastes prior project history into unrelated work', async () => {
+    const {api,state,tasks}=setup();
+    const id='932ddee7-c219-4bde-9e93-fd1719404c1e';
+    runChat.mockImplementationOnce(async req=>{req.onSession?.(id);});
+    await api.submit('트윌룸 사진 검수를 점검해 줘.');
+    await vi.waitFor(()=>expect(tasks()[0].state).toBe('done'));
+    state.settings.engine='codex';
+    await api.submit('트윌룸 작업을 이어서 고쳐 줘.');
+    await vi.waitFor(()=>expect(tasks()[1].state).toBe('done'));
+    expect(runChat.mock.calls[1][0]).toMatchObject({provider:'claude',resume:id,project:'projects/t'});
+    await api.submit('트윌룸 새 재고 화면을 검토해 줘.');
+    await vi.waitFor(()=>expect(tasks()[2].state).toBe('done'));
+    expect(runChat.mock.calls[2][0]).toMatchObject({provider:'codex',resume:undefined,project:'projects/t'});
+  });
+
+  it('does not create before saving consent and resumes a reserved action on restart without duplication', async () => {
+    const first=setup([]);
+    const turn=await first.api.submit('달력 앱을 만들어 줘.');
+    const idea=first.data.office![0].proposals![0];
+    save.mockRejectedValueOnce(new Error('storage disconnected'));
+    await expect(first.api.resolveProposal(turn,idea.id)).rejects.toThrow('아무 작업도 시작하지 않았어요');
+    expect(first.data.projects).toHaveLength(0);
+    expect(runChat).not.toHaveBeenCalled();
+    expect(idea.state).toBe('waiting');
+    // Simulate restart after consent and folder creation, before the run commit.
+    idea.state='reserved';
+    idea.reservation={project:'fixed-drop',task:'fixed-run',provider:'codex'};
+    first.data.projects.push(target('fixed-drop','달력 앱'));
+    const reopened=setup([],structuredClone(first.data));
+    await reopened.api.recover(reopened.data);
+    reopened.api.pump();
+    expect(runChat).not.toHaveBeenCalled();
+    await Promise.all([reopened.api.resolveProposal(turn,idea.id),reopened.api.resolveProposal(turn,idea.id)]);
+    await vi.waitFor(()=>expect(reopened.tasks()[0].state).toBe('done'));
+    expect(reopened.tasks()[0]).toMatchObject({id:'fixed-run',provider:'codex',project:'fixed-drop'});
+    expect(reopened.data.projects.map(p=>p.id)).toEqual(['fixed-drop']);
+    expect(runChat).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs the known task from a mixed message without leaking the unresolved request', async () => {
+    const {api,data,tasks}=setup();
+    const id=await api.submit('트윌룸 입고 검수해 줘.\n서버 로그 읽어 줘.');
+    await vi.waitFor(()=>expect(tasks()[0].state).toBe('done'));
+    expect(runChat.mock.calls[0]?.[0].prompt).not.toContain('서버');
+    const hold=data.office?.[0].proposals?.[0];
+    expect(hold?.kind).toBe('choose');
+    await api.resolveProposal(id,hold!.id,'d');
+    await vi.waitFor(()=>expect(tasks()[1].state).toBe('done'));
+    expect(runChat.mock.calls[1]?.[0]).toMatchObject({project:'projects/d',prompt:'서버 로그 읽어 줘.'});
   });
 });
