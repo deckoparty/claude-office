@@ -56,7 +56,7 @@ export function NewSessionDialog({ sectionId, close, focusTarget }: Props) {
         folder: folder ?? (inferred && !linked ? '' : undefined), continuePrev: resume && cont });
       close();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '스페이스를 만들지 못했어요.');
+      setError(reason instanceof Error ? reason.message : '방울을 만들지 못했어요.');
     } finally { submitting.current = false; setBusy(false); }
   };
 
@@ -72,12 +72,12 @@ export function NewSessionDialog({ sectionId, close, focusTarget }: Props) {
         }
       }}>
       <header>
-        <h2 id="new-session-heading">새 스페이스</h2>
+        <h2 id="new-session-heading">새 방울</h2>
         <button type="button" className="iconbtn" aria-label="닫기" disabled={locked} onClick={close}><CloseIcon /></button>
       </header>
       <fieldset disabled={locked}>
         <div className="session-settings">
-          <label>스페이스 이름
+          <label>방울 이름
             <input value={title} autoFocus={focusTarget !== 'folder'} data-modal-focus={focusTarget !== 'folder' ? true : undefined}
               onChange={e => setTitle(e.target.value)} placeholder={savedName || '예: 다음 발표 자료'} />
           </label>

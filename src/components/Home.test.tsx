@@ -18,9 +18,9 @@ const c = project('3', 't', '서울 Office 제안서', 2);
 describe('작업실', () => {
   it('leaves the empty library as a list with an explicit creation action', () => {
     const home = renderToStaticMarkup(<Home onAsk={() => {}} onNew={() => {}} />);
-    expect(home).toContain('스페이스 목록');
-    expect(home).toContain('아직 스페이스가 없어요');
-    expect(home).toContain('새 스페이스');
+    expect(home).toContain('방울 목록');
+    expect(home).toContain('아직 방울이 없어요');
+    expect(home).toContain('새 방울');
     expect(home).not.toContain('role="dialog"');
     expect(home).not.toContain('<textarea');
   });
@@ -30,7 +30,7 @@ describe('작업실', () => {
     expect(popup).toContain('role="dialog"');
     expect(popup).toContain('aria-label="첫 요청 (선택)"');
     expect(popup).toContain('aria-label="폴더 연결"');
-    expect(canCreateSpace('스페이스만 만들기', '')).toBe(true);
+    expect(canCreateSpace('방울만 만들기', '')).toBe(true);
     expect(canCreateSpace('', '무엇을 만들지 정리')).toBe(true);
     expect(canCreateSpace('', '', '/work/slides')).toBe(true);
     expect(canCreateSpace('  ', ' ')).toBe(false);

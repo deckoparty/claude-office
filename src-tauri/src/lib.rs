@@ -338,11 +338,11 @@ fn registered_office_root(app: &tauri::AppHandle, run_id: &str, project: &str, p
         return Ok((conversation_root(&base)?, true));
     };
     let known = state["projects"].as_array().into_iter().flatten().find(|p| p["id"].as_str() == Some(target))
-        .and_then(|p| p["dir"].as_str()).ok_or("등록된 스페이스를 찾을 수 없어요.")?;
-    if known != project { return Err("스페이스 작업 경로가 달라 실행하지 않았어요.".into()); }
+        .and_then(|p| p["dir"].as_str()).ok_or("등록된 방울을 찾을 수 없어요.")?;
+    if known != project { return Err("방울 작업 경로가 달라 실행하지 않았어요.".into()); }
     let cwd = project_dir(app, known)?.canonicalize().map_err(|e| e.to_string())?;
     if base.starts_with(&cwd) || cwd.starts_with(&base) && (cwd == base.join("projects") || !cwd.starts_with(base.join("projects"))) {
-        return Err("스페이스의 저장 폴더 자체는 작업 대상으로 사용할 수 없어요.".into());
+        return Err("방울의 저장 폴더 자체는 작업 대상으로 사용할 수 없어요.".into());
     }
     Ok((cwd, false))
 }
@@ -407,14 +407,14 @@ async fn run_agent(
         if !safe_session_id(id) { return Err("저장된 대화 ID가 올바르지 않아요.".into()); }
     }
     let (cwd, conversation) = if office { registered_office_root(&app, &run_id, &project, &provider, resume.as_deref())? } else {
-        if project.is_empty() { return Err("등록된 스페이스가 필요해요.".into()); }
+        if project.is_empty() { return Err("등록된 방울이 필요해요.".into()); }
         let dir = project_dir(&app, &project)?;
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         (dir.canonicalize().map_err(|e| e.to_string())?, false)
     };
     runs.reserve(&run_id, &cwd)?;
     let _reservation = Reservation { runs: &runs, id: &run_id };
-    const CHAT_ONLY: &str = "스페이스에 연결되지 않은 일반 대화입니다. 글로 답하고 파일, 도구, 다른 대화, 외부 서비스를 사용하지 않습니다. 파일을 다뤄야 하는 요청이면 스페이스를 선택해 달라고 안내하고 실행했다고 말하지 마세요.";
+    const CHAT_ONLY: &str = "방울(작업 공간)에 연결되지 않은 일반 대화입니다. 글로 답하고 파일, 도구, 다른 대화, 외부 서비스를 사용하지 않습니다. 파일을 다뤄야 하는 요청이면 방울을 선택해 달라고 안내하고 실행했다고 말하지 마세요.";
     let mut prompt = prompt;
     match provider.as_str() {
         "claude" => {

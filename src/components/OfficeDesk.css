@@ -15,6 +15,7 @@
 }
 .office-desk .office-thread.fresh { align-items: center; overflow: auto; }
 .office-start { width: min(752px, calc(100% - 44px)); margin: auto auto calc(clamp(20px, 12vh, 94px)); padding-block: 19px; }
+.office-start[data-no-recent] { margin-block: auto; padding-block-end: clamp(25px, 13dvh, 100px); }
 .office-presence {
   position: relative; display: grid; justify-items: center; justify-content: center; align-content: start;
   flex: none; height: 72px; padding-top: 4px; width: 100%; isolation: isolate;

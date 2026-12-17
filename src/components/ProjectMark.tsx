@@ -26,8 +26,11 @@ export function ProjectMark({ space, size = 23 }: { space: SpaceIdentitySource; 
   const { motif, tone } = spaceIdentityFor(space);
   return <svg className="office-project-mark" width={size} height={size} viewBox="0 0 24 24"
     aria-hidden="true" focusable="false" data-tone={tone} data-motif={motif}>
-    <rect x=".5" y=".5" width="23" height="23" rx="6" fill="var(--stamp-paper)" stroke="var(--stamp-edge)" />
-    <g fill="none" stroke="currentColor" strokeWidth="1.62" strokeLinecap="round" strokeLinejoin="round">
+    <path data-drop-frame=""
+      d="M12 1.3C9.4 5 2.8 9.5 2.8 14.7c0 5 3.7 8.05 9.2 8.05s9.2-3.05 9.2-8.05C21.2 9.5 14.6 5 12 1.3Z"
+      fill="var(--stamp-paper)" stroke="var(--stamp-edge)" strokeWidth=".95" strokeLinejoin="round" />
+    <g transform="translate(3.65 5.2) scale(.695)" fill="none" stroke="currentColor" strokeWidth="1.95"
+      strokeLinecap="round" strokeLinejoin="round">
       {drawings[motif]}
     </g>
   </svg>;

@@ -100,39 +100,39 @@ export function Home({ hidden, headingRef, searchRef, onNew, onAsk }: Props) {
   const current = sessionsInScope(data.projects, query, scope);
   const n = current.filter(p => chosenIds.has(p.id)).length;
   const select = (id: string) => { setScope(id); setQuery(''); edit(null); };
-  const groups = [{ id: '', name: '모든 스페이스' }, ...data.sections];
+  const groups = [{ id: '', name: '모든 방울' }, ...data.sections];
   const section = group?.id ?? data.sections[0]?.id ?? '';
   const toggleSelection = () => { setSelecting(!selecting); setPicked([]); };
 
   const empty = !data.projects.length;
   const welcome = empty && !manage;
   const removeSession = (p: Project) => onAsk({
-    message: (running.includes(p.id) ? '진행 중인 작업이 중지됩니다. ' : '') + '‘' + p.name + '’ 스페이스와 대화 기록을 삭제할까요? 폴더와 파일은 남습니다.',
+    message: (running.includes(p.id) ? '진행 중인 작업이 중지됩니다. ' : '') + '‘' + p.name + '’ 방울과 대화 기록을 삭제할까요? 폴더와 파일은 남습니다.',
     yes: '삭제', onYes: () => { deleteSession(p.id); setPicked(ids.filter(id => id !== p.id)); },
   });
   const removeGroup = (g: Section, list: Project[]) => onAsk({
     message: (list.some(p => running.includes(p.id)) ? '진행 중인 작업이 중지됩니다. ' : '') +
-      '‘' + g.name + '’ 섹션' + (list.length ? '과 스페이스 ' + list.length + '개의 대화 기록' : '') + '을 삭제할까요? 폴더와 파일은 남습니다.',
+      '‘' + g.name + '’ 섹션' + (list.length ? '과 방울 ' + list.length + '개의 대화 기록' : '') + '을 삭제할까요? 폴더와 파일은 남습니다.',
     yes: '삭제', onYes: () => { deleteSection(g.id); if (scope === g.id) select(''); },
   });
   return (
     <main className="office-home" hidden={hidden} aria-labelledby="spaces-heading" id="space-library">
       {welcome ? <div className="home-board desk-zero">
         <header className="desk-head">
-          <h1 ref={headingRef} tabIndex={-1} id="spaces-heading">스페이스 목록</h1>
+          <h1 ref={headingRef} tabIndex={-1} id="spaces-heading">방울 목록</h1>
           {!!data.sections.length && <button className="desk-quiet" onClick={() => setManage(true)}>섹션 관리</button>}
         </header>
         <section className="desk-blank" aria-labelledby="space-empty-heading">
           <span className="desk-empty-mark"><SpaceListIcon /></span>
-          <h2 id="space-empty-heading">아직 스페이스가 없어요</h2>
+          <h2 id="space-empty-heading">아직 방울이 없어요</h2>
           <p>작업별로 대화와 파일을 한곳에 모아두세요.</p>
-          <button type="button" className="primary" onClick={() => onNew(section)}><PlusIcon />새 스페이스</button>
+          <button type="button" className="primary" onClick={() => onNew(section)}><PlusIcon />새 방울</button>
         </section>
       </div> : <div className={manage ? 'home-board manage-only' : 'home-board'}>
         <header className="desk-head">
-          <h1 ref={headingRef} tabIndex={-1} id="spaces-heading">{manage ? '섹션 관리' : '스페이스 목록'}</h1>
+          <h1 ref={headingRef} tabIndex={-1} id="spaces-heading">{manage ? '섹션 관리' : '방울 목록'}</h1>
           {manage ? <button className="desk-quiet" onClick={() => { edit(null); setManage(false); }}>목록으로</button>
-            : <button className="primary" onClick={() => onNew(section)}><PlusIcon />새 스페이스</button>}
+            : <button className="primary" onClick={() => onNew(section)}><PlusIcon />새 방울</button>}
         </header>
         {!manage && <div className="desk-scope">
           <Select value={scope} options={groups.map(g => ({ value: g.id, label: g.name + ' (' + size(g.id) + ')' }))}
@@ -154,13 +154,13 @@ export function Home({ hidden, headingRef, searchRef, onNew, onAsk }: Props) {
           {editing === 'add' ? <NameField name="" submit={v => { select(addSection(v)); setManage(false); }} cancel={() => edit(null)} />
             : <button className="desk-add" onClick={() => edit('add')}><PlusIcon />섹션 추가</button>}
         </nav>
-        {!manage && <section className="desk-main" aria-label="스페이스 목록">
+        {!manage && <section className="desk-main" aria-label="방울 목록">
             <div className="desk-tools">
               <div className="desk-filter">
                 <label>
                   <SearchIcon />
-                  <input ref={searchRef} type="search" aria-label="스페이스 검색" aria-keyshortcuts="Meta+k Control+k"
-                    placeholder="스페이스 검색" value={query} onChange={e => setQuery(e.target.value)}
+                  <input ref={searchRef} type="search" aria-label="방울 검색" aria-keyshortcuts="Meta+k Control+k"
+                    placeholder="방울 검색" value={query} onChange={e => setQuery(e.target.value)}
                     onKeyDown={e => { if (!e.nativeEvent.isComposing && e.key === 'Escape') setQuery(''); }} />
                 </label>
                 {query && <IconButton label="검색 지우기" onClick={() => { setQuery(''); searchRef?.current?.focus(); }}><CloseIcon /></IconButton>}
@@ -169,13 +169,13 @@ export function Home({ hidden, headingRef, searchRef, onNew, onAsk }: Props) {
                 onClick={toggleSelection}>{selecting ? '선택 끝내기' : '선택'}</button> : null}
             </div>
             {selecting && <div className="desk-selection">
-              <label className="desk-check"><input className="setting-native-input" type="checkbox" aria-label="표시된 스페이스 모두 선택" disabled={!current.length}
+              <label className="desk-check"><input className="setting-native-input" type="checkbox" aria-label="표시된 방울 모두 선택" disabled={!current.length}
                 checked={!!current.length && n === current.length} ref={el => { if (el) el.indeterminate = n > 0 && n < current.length; }}
                 onChange={() => setPicked(chooseScope(ids, current))} /><span aria-hidden="true"><SettingTick /></span></label>
               <small role="status">{ids.length ? '선택 ' + ids.length + '개' : '모두 선택'}</small>
               {ids.length > 0 && <>
                 <button className="desk-clear" onClick={() => setPicked([])}>해제</button>
-                <button className="desk-open" onClick={() => { startWork(ids); toggleSelection(); }}>선택한 스페이스 열기</button>
+                <button className="desk-open" onClick={() => { startWork(ids); toggleSelection(); }}>선택한 방울 열기</button>
               </>}
             </div>}
             <ul className="desk-list">
@@ -202,8 +202,8 @@ export function Home({ hidden, headingRef, searchRef, onNew, onAsk }: Props) {
               })}
             </ul>
             {!current.length && <div className="desk-none">
-              {query ? <><p>일치하는 스페이스가 없어요.</p><button onClick={() => setQuery('')}>검색 지우기</button></>
-                : <button onClick={() => onNew(scope)}><PlusIcon />이 섹션에 새 스페이스 만들기</button>}
+              {query ? <><p>일치하는 방울이 없어요.</p><button onClick={() => setQuery('')}>검색 지우기</button></>
+                : <button onClick={() => onNew(scope)}><PlusIcon />이 섹션에 새 방울 만들기</button>}
             </div>}
         </section>}
       </div>}

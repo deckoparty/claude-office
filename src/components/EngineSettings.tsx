@@ -42,10 +42,10 @@ export function EngineSettings() {
       })}
     </fieldset>
     <label className="engine-project-choice">
-      <span><b>스페이스 대화</b><small>스페이스를 직접 열었을 때 사용하는 실행기</small></span>
-      <span className="engine-select"><select aria-label="스페이스 대화 실행기" value={settings.provider} onChange={e => {
+      <span><b>방울 대화</b><small>방울을 직접 열었을 때 사용하는 실행기</small></span>
+      <span className="engine-select"><select aria-label="방울 대화 실행기" value={settings.provider} onChange={e => {
         if (!allowsDirect(e.target.value)) return;
-        try { setSettings({ provider: e.target.value }); setNotice(providerName(e.target.value) + '를 스페이스 대화에 사용해요.'); }
+        try { setSettings({ provider: e.target.value }); setNotice(providerName(e.target.value) + '를 방울 대화에 사용해요.'); }
         catch { setNotice('실행기 설정을 저장하지 못했어요.'); }
       }}>
         {ENGINES.filter(e => allowsDirect(e.id)).map(engine => (

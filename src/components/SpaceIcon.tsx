@@ -11,7 +11,12 @@ function useCurrentIcon() {
 export function SpaceBrandRuntime() {
   const profile = useCurrentIcon();
   useEffect(() => {
-    document.title = appDisplayName(navigator.language);
+    const paintTitle = () => { document.title = appDisplayName(navigator.language); };
+    paintTitle();
+    window.addEventListener('languagechange', paintTitle);
+    return () => window.removeEventListener('languagechange', paintTitle);
+  }, []);
+  useEffect(() => {
     let node = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (!node) {
       node = document.createElement('link');

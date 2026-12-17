@@ -78,12 +78,12 @@
 .tb-nav svg { flex: none; }
 .tb-nav:hover, .tb-nav:focus-visible { color: var(--text); background: var(--user); }
 @media (width < 760px) {
-  .tb-nav { min-height: 38px; }
+  .tb-nav { min-height: 42px; }
   .titlebar:has(.tb-title .editable) .tb-back span { display: none; }
 }
 
 .tb-settings svg { width: 17px; height: 17px; }
 @media (width < 460px) {
   .tb-settings { min-width: 40px; justify-content: center; }
-  .tb-settings span { display: none; }
+  .titlebar:has(.tb-title .editable) .tb-settings span { display: none; }
 }

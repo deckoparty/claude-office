@@ -123,7 +123,7 @@ describe('recoverable session creation', () => {
   it('does not create a section on storage failure with no linked folder', async () => {
     const before = get().data;
     ensureProjectDir.mockRejectedValueOnce('unavailable');
-    await expect(get().createSession({ ...base, prompt: '새 요청', newSectionName: '새 섹션' })).rejects.toThrow('새 세션 폴더를 만들 수 없어요.');
+    await expect(get().createSession({ ...base, prompt: '새 요청', newSectionName: '새 섹션' })).rejects.toThrow('새 작업 폴더를 만들 수 없어요.');
     expect(get().data).toBe(before);
     expect(runChat).not.toHaveBeenCalled();
   });

@@ -64,7 +64,7 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
   const matched = useMemo(() => text.trim() ? officePlan(text, projects, scope, previous) : undefined, [projects, text, scope, previous]);
   const resolved = Array.from(new Set(matched?.items.map(i => i.project).filter(Boolean)));
   const chosenSpace = scope == null ? undefined : byId.get(scope);
-  const chosen = scope === GENERAL_SCOPE ? '일반 대화' : scope === null ? '새 스페이스' : chosenSpace?.name;
+  const chosen = scope === GENERAL_SCOPE ? '일반 대화' : scope === null ? '새 방울' : chosenSpace?.name;
   const recent = [...projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 3);
   const narrow = useRef(false);
   const [small, setSmall] = useState(() => matchMedia('(max-width: 855px)').matches);
@@ -167,12 +167,12 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
         aria-label={engine ? `실행기 설정 · ${engineLabel}` : '실행기 선택'} title={!inTauri ? '이 화면은 브라우저 미리보기예요' : undefined}
         onClick={onEngines}>{engineLabel}{engine && inTauri && installed === false && <span className="office-engine-missing">설치 필요</span>}<ChevronIcon /></button>}
       active={false} sending={sending} pendingWork={busy} pulseTone={pulseColors(profile)} attachments={files} onFiles={add} onRemove={id => setFiles(prev => prev.filter(f => f.id !== id))}
-      onSend={() => void submit()} onStop={() => {}} placeholder={empty ? '무엇이든 물어보세요. 일을 맡길 땐 스페이스를 골라 주세요.' : '이어서 말하거나 새 일을 맡겨 보세요'}
-      scopeControl={<button type="button" className="office-scope" aria-label={chosen ? `대화 대상: ${chosen}` : '스페이스 선택'}
+      onSend={() => void submit()} onStop={() => {}} placeholder={empty ? '무엇이든 물어보세요. 일을 맡길 땐 방울을 골라 주세요.' : '이어서 말하거나 새 일을 맡겨 보세요'}
+      scopeControl={<button type="button" className="office-scope" aria-label={chosen ? `대화 대상: ${chosen}` : '방울 선택'}
         title={chosen || undefined} aria-expanded={!!scopeMenu} disabled={sending} onClick={e => { setScopeFilter(''); setScopeMenu(scopeMenu ? null : e.currentTarget); }}>
-        {chosenSpace ? <ProjectMark space={chosenSpace} size={17} /> : <span className="office-scope-at" aria-hidden="true">@</span>}<span className="office-scope-label">{chosen || '스페이스'}</span><ChevronIcon />
+        {chosenSpace ? <ProjectMark space={chosenSpace} size={17} /> : <span className="office-scope-at" aria-hidden="true">@</span>}<span className="office-scope-label">{chosen || '방울'}</span><ChevronIcon />
       </button>} />
-    {!!resolved.length && !chosen && <div className="office-resolved" aria-label="감지된 스페이스">
+    {!!resolved.length && !chosen && <div className="office-resolved" aria-label="감지된 방울">
       {resolved.map(id => {
         const target = id ? byId.get(id) : undefined;
         return target && <span key={id}><ProjectMark space={target} size={17} />{target.name}</span>;
@@ -197,11 +197,11 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
         </button>
         {(statusLabel || profile.name) && <span className="office-persona-state" data-mood={mood}>{statusLabel || displayName}</span>}
       </header>
-      {empty ? <div className="office-start">
+      {empty ? <div className="office-start" data-no-recent={!recent.length || undefined}>
         <h1>무엇을 맡길까요?</h1>
         {draft}
-        {recent.length > 0 && <section className="office-recent" aria-label="최근 스페이스">
-          <header><b>최근 스페이스</b><button type="button" onClick={onLibrary}>모든 스페이스 <ChevronIcon /></button></header>
+        {recent.length > 0 && <section className="office-recent" aria-label="최근 방울">
+          <header><b>최근 방울</b><button type="button" onClick={onLibrary}>모든 방울 <ChevronIcon /></button></header>
           {recent.map(p => <button type="button" className="office-recent-row" key={p.id} onClick={() => useStore.getState().openSession(p.id)}>
             <ProjectMark space={p} /><span>{p.name}</span>
             {(p.messages.findLast(m => m.role === 'user')?.text || p.activity.at(-1)?.label) && <small>{(p.messages.findLast(m => m.role === 'user')?.text || p.activity.at(-1)?.label || '').replace(/^요청: /, '')}</small>}
@@ -232,17 +232,17 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
     </section>
     {scopeMenu && !hidden && !chatHidden && <Popover anchor={scopeMenu} onClose={() => setScopeMenu(null)} minWidth={246} focusWithin>
       <div className="office-project-picker">
-        <label><SearchIcon /><input type="search" aria-label="스페이스 찾기" value={scopeFilter} onChange={e => setScopeFilter(e.target.value)}
-          placeholder="스페이스 찾기" /></label>
+        <label><SearchIcon /><input type="search" aria-label="방울 찾기" value={scopeFilter} onChange={e => setScopeFilter(e.target.value)}
+          placeholder="방울 찾기" /></label>
         {!scopeFilter && <>
           <button onClick={() => pick(undefined)} aria-current={scope === undefined}>입력에서 찾기</button>
           <button onClick={() => pick(GENERAL_SCOPE)} aria-current={scope === GENERAL_SCOPE}>일반 대화</button>
         </>}
         {projects.filter(p => p.name.toLocaleLowerCase().includes(scopeFilter.trim().toLocaleLowerCase())).map(p =>
           <button type="button" key={p.id} aria-current={scope === p.id} onClick={() => pick(p.id)}><ProjectMark space={p} />{p.name}</button>)}
-        {!scopeFilter && <><button type="button" onClick={() => pick(null)} aria-current={scope === null}><PlusIcon />이 요청에 새 스페이스</button>
+        {!scopeFilter && <><button type="button" onClick={() => pick(null)} aria-current={scope === null}><PlusIcon />이 요청에 새 방울</button>
           <button type="button" onClick={() => { setScopeMenu(null); onNew(); }}><FolderIcon />기존 폴더 연결</button></>}
-        {!!scopeFilter && !projects.some(p => p.name.toLocaleLowerCase().includes(scopeFilter.trim().toLocaleLowerCase())) && <p>이 이름의 스페이스가 없어요.</p>}
+        {!!scopeFilter && !projects.some(p => p.name.toLocaleLowerCase().includes(scopeFilter.trim().toLocaleLowerCase())) && <p>이 이름의 방울이 없어요.</p>}
       </div>
     </Popover>}
   </main>;
@@ -291,7 +291,7 @@ function OfficeTask({ run, space, picked, canPreview, onPreview, onStop, onResum
   const detailsAvailable = scoped || run.state !== 'done' || !run.answer;
   return <li className="office-task" data-state={run.state} data-scope={scoped ? 'space' : 'general'}>
     {detailsAvailable && <div className="office-task-row" data-picked={picked || undefined}>
-      {space && <span className="office-space-tag" aria-label={`스페이스: ${run.title}`} title={run.title}>
+      {space && <span className="office-space-tag" aria-label={`방울: ${run.title}`} title={run.title}>
         <ProjectMark space={space} size={16} /><b>{run.title}</b>
       </span>}
       <span className="office-task-state">{run.state === 'running' && <i />}{state}</span>

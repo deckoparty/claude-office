@@ -193,7 +193,7 @@ describe('spaces and general conversation', () => {
   });
   it('requires explicit creation and does not attach project artifacts to an unscoped prompt', async () => {
     const { api, data, tasks } = setup([]);
-    await expect(api.submit('이 파일을 읽어 줘.', undefined, [new File(['demo'],'sample.txt')])).rejects.toThrow('스페이스 하나');
+    await expect(api.submit('이 파일을 읽어 줘.', undefined, [new File(['demo'],'sample.txt')])).rejects.toThrow('방울 하나');
     expect(data.projects).toEqual([]);
     await api.submit('작업 시안 초안', null);
     await vi.waitFor(() => expect(tasks()[0].state).toBe('done'));

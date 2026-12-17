@@ -49,8 +49,8 @@ export function Settings({ close, theme, setTheme, initial = 'general' }: { clos
             <h5>작업</h5>
             <SettingSwitch title="절약 모드" detail="추론 수준을 낮춰요. Claude는 실행당 $0.50로 제한돼요."
               checked={settings.saver} onChange={saver => setSettings({ saver })} />
-            <SettingSwitch title="스페이스 대화에서 팀으로 작업"
-              detail={notClaude ? '스페이스 실행기가 Claude일 때만 사용할 수 있어요.' : '큰 일을 여러 에이전트에게 나눠 맡겨요.'}
+            <SettingSwitch title="방울 대화에서 팀으로 작업"
+              detail={notClaude ? '방울 실행기가 Claude일 때만 사용할 수 있어요.' : '큰 일을 여러 에이전트에게 나눠 맡겨요.'}
               checked={settings.team && !notClaude} disabled={notClaude} onChange={team => setSettings({ team })} />
           </section>}
           {tab === 'store' && <section className="space-storage">

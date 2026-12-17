@@ -21,7 +21,7 @@ describe('titleFrom', () => {
   });
   it('프롬프트가 비면 폴더 이름, 그것도 없으면 기본값', () => {
     expect(titleFrom('', 'C:\\work\\myapp')).toBe('myapp');
-    expect(titleFrom('')).toBe('새 세션');
+    expect(titleFrom('')).toBe('새 방울');
   });
 });
 

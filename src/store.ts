@@ -74,7 +74,7 @@ export function needsSessionRun(prompt: string, folder?: string): boolean {
 export function titleFrom(prompt: string, folder?: string): string {
   const line = prompt.replace(QUOTED_PATH, '').replace(BARE_PATH, '').split('\n').map((l) => l.trim()).find(Boolean) ?? '';
   const t = line.replace(/\s+/g, ' ').slice(0, 60).trim();
-  return t || folder?.split(/[\\/]/).filter(Boolean).pop() || '새 세션';
+  return t || folder?.split(/[\\/]/).filter(Boolean).pop() || '새 방울';
 }
 
 const DEFAULT_SECTIONS = ['프로젝트', '스터디', '과제'];
@@ -236,7 +236,7 @@ export const useStore = create<Store>((set, get) => {
     commit, persist, issue: uid, log: act,
     parse: raw => parseMarkers(raw).text,
     create: (request) => get().createSession({
-      sectionId: get().data.sections[0]?.id ?? '', newSectionName: get().data.sections.length ? undefined : '스페이스',
+      sectionId: get().data.sections[0]?.id ?? '', newSectionName: get().data.sections.length ? undefined : '방울',
       title: titleFrom(request), prompt: '', folder: '', background: true,
     }),
     running: (add, id) => set(s => ({ running: add ? [...new Set([...s.running, id])] : s.running.filter(p => p !== id) })),
@@ -354,7 +354,7 @@ export const useStore = create<Store>((set, get) => {
       } catch {
         throw new Error(linked
           ? '선택한 폴더를 열 수 없어요. 경로와 접근 권한을 확인하거나 다른 폴더를 골라 주세요.'
-          : '새 세션 폴더를 만들 수 없어요. 저장 공간과 접근 권한을 확인해 주세요.');
+          : '새 작업 폴더를 만들 수 없어요. 저장 공간과 접근 권한을 확인해 주세요.');
       }
       checkSection(); // 기다리는 동안 지워진 섹션에 새 세션을 저장하지 않는다.
       const used = new Set(get().data.projects.map(p => spaceIdentityKey(spaceIdentityFor(p))));
