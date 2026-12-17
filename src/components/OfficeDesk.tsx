@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { OfficeRun, OfficeTurn } from '../lib/officeRuns';
-import { GENERAL_SCOPE, lastOfficeScope, officePlan, officeStatus } from '../lib/officeRuns';
+import { GENERAL_SCOPE, officeStatus } from '../lib/officeRuns';
 import { pickLiveRun, safeOfficeNote } from '../lib/workPulse';
 import type { Project } from '../types';
 import { useStore } from '../store';
+import { OfficeRoutingCard } from './OfficeRoutingCard';
 import { DesignCard, DesignStage } from './DesignReview';
 import { designRecord, readDesignComparison, type DesignTarget } from '../lib/designComparison';
 import { inTauri } from '../lib/bridge';
@@ -13,7 +14,6 @@ import { ConversationAnswer, ConversationLatest, ConversationPresence, Conversat
 import { syncConversationFade } from './conversationScroll';
 import { Composer, type Attachment } from './Composer';
 import { Popover } from './Popover';
-import { NewDropMark } from './NewDropAction';
 import { Progress } from './Progress';
 import { ProjectMark } from './ProjectMark';
 import { readSpaceIdentity, type SpaceIdentitySource } from '../lib/spaceIdentity';
@@ -40,6 +40,7 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
   const [scope, setScope] = useState<string | null>();
   const [error, setError] = useState('');
   const [scopeMenu, setScopeMenu] = useState<HTMLButtonElement | null>(null);
+  const [routingMenu,setRoutingMenu] = useState(false);
   const [scopeFilter, setScopeFilter] = useState('');
   const [sending, setSending] = useState(false);
   const [files, setFiles] = useState<Attachment[]>([]);
@@ -71,13 +72,11 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
   // real execution from home; do not merge its messages into the main thread.
   const directProjects = projectRunning.filter(id => byId.has(id));
   const busy = runningTurns.length > 0 || directProjects.length > 0;
-  const hasAttention = turns.some(t => t.runs.some(r => r.state === 'review' || r.state === 'interrupted' || r.state === 'error'));
+  const hasAttention = turns.some(t => t.runs.some(r => r.state === 'review' || r.state === 'interrupted' || r.state === 'error')
+    || t.proposals?.some(p=>p.state==='waiting' || p.state==='reserved'));
   const mood: AgentMood = busy ? 'working' : hasAttention ? 'attention' : 'rest';
-  const previous = lastOfficeScope(turns);
-  const matched = useMemo(() => text.trim() ? officePlan(text, projects, scope, previous) : undefined, [projects, text, scope, previous]);
-  const resolved = Array.from(new Set(matched?.items.map(i => i.project).filter(Boolean)));
   const chosenSpace = scope == null ? undefined : byId.get(scope);
-  const chosen = scope === GENERAL_SCOPE ? '일반 대화' : scope === null ? '새 방울' : chosenSpace?.name;
+  const chosen = scope === GENERAL_SCOPE ? '일반 대화' : chosenSpace?.name;
   const recent = [...projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 2);
   const narrow = useRef(false);
   const [small, setSmall] = useState(() => matchMedia('(max-width: 855px)').matches);
@@ -97,6 +96,7 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
   useEffect(() => {
     if (hidden) {
       setScopeMenu(null);
+      setRoutingMenu(false);
       setEngineOpen(false);
       setTaskMenu(undefined);
       setStage(undefined);
@@ -111,7 +111,7 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
   useEffect(() => {
     if (stage?.automatic && small) { setStage(undefined); setStageList(null); return; }
     for (const id of directSuppressed.current) if (!directProjects.includes(id)) directSuppressed.current.delete(id);
-    if (stage || comparing || chatOnly || !roomy || small || hidden || overlay || scopeMenu || engineOpen || taskMenu) return;
+    if (stage || comparing || chatOnly || !roomy || small || hidden || overlay || scopeMenu || engineOpen || taskMenu || routingMenu) return;
     const live = pickLiveRun(turns, new Set(byId.keys()), suppressed.current);
     if (live?.project) setStage({ task: live.id, project: live.project, automatic: true });
     else {
@@ -120,7 +120,7 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
     }
     // Automatic split never focuses or remounts the composer. Only opting in to
     // a stage on a narrow screen changes focus.
-  }, [stage, roomy, small, hidden, overlay, scopeMenu, engineOpen, taskMenu, turns, byId, projectRunning, comparing, chatOnly]);
+  }, [stage, roomy, small, hidden, overlay, scopeMenu, engineOpen, taskMenu, turns, byId, projectRunning, comparing, chatOnly, routingMenu]);
   useEffect(() => {
     if (hidden || !matchMedia('(pointer: fine)').matches) return;
     const frame = requestAnimationFrame(() => {
@@ -237,16 +237,11 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
       providerControl={<EnginePicker project={chosenSpace} onOpen={setEngineOpen} onSettings={onEngines} />}
       active={false} sending={sending} pendingWork={busy} pulseTone={pulseColors(profile)} attachments={files} onFiles={add} onRemove={id => setFiles(prev => prev.filter(f => f.id !== id))}
       onSend={() => void submit()} onStop={() => {}} placeholder={draftPrompt(empty)}
-      scopeControl={<button type="button" className="office-scope" data-scoped={!!chosen || undefined} aria-label={chosen ? `대화 대상: ${chosen}` : '방울 선택'}
-        title={chosen || undefined} aria-expanded={!!scopeMenu} disabled={sending} onClick={e => { setScopeFilter(''); setScopeMenu(scopeMenu ? null : e.currentTarget); }}>
-        {chosenSpace ? <ProjectMark space={chosenSpace} size={17} /> : <span className="office-scope-at" aria-hidden="true">@</span>}<span className="office-scope-label">{chosen || '방울'}</span><ChevronIcon />
+      scopeControl={<button type="button" className="office-scope" data-scoped={!!chosen || undefined} aria-label={chosen ? `작업 방울: ${chosen}` : '작업 방울 자동 배정'}
+        title={chosen || '필요할 때 작업할 방울을 직접 고를 수 있어요'} aria-expanded={!!scopeMenu} disabled={sending} onClick={e => { setScopeFilter(''); setScopeMenu(scopeMenu ? null : e.currentTarget); }}>
+        {chosenSpace ? <ProjectMark space={chosenSpace} size={17} /> : <span className="office-scope-at" aria-hidden="true">@</span>}<span className="office-scope-label">{chosen || '자동 배정'}</span><ChevronIcon />
       </button>} />
-    {!!resolved.length && !chosen && <div className="office-resolved" aria-label="감지된 방울">
-      {resolved.map(id => {
-        const target = id ? byId.get(id) : undefined;
-        return target && <span key={id}><ProjectMark space={target} size={17} />{target.name}</span>;
-      })}
-    </div>}
+
   </div>;
 
   const activeDrops = new Set([...directProjects, ...runningTurns.flatMap(r => r.project === null ? [] : [r.project])]).size;
@@ -304,7 +299,7 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
           })}
         </div>
       </Popover>}
-      <Progress project={current} hidden={hidden || overlay || !!scopeMenu || engineOpen || !!taskMenu || !!stageList || !!comparing} run={stagedRun} officeScope={!stage?.direct} />
+      <Progress project={current} hidden={hidden || overlay || !!scopeMenu || engineOpen || !!taskMenu || !!stageList || !!comparing || routingMenu} run={stagedRun} officeScope={!stage?.direct} />
     </section>}
     <section hidden={chatHidden} className={`chat office-thread${empty ? ' fresh' : ''}`} aria-label="메인 대화와 작업">
       {empty ? <div className="office-start">
@@ -334,6 +329,9 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
                 onMenu={anchor => setTaskMenu(anchor ? { id: r.id, anchor } : undefined)}
                 onCompare={(target,trigger) => { setTaskMenu(undefined); setStageList(null); setDesignView({target,trigger}); }}
                 onStop={stopOffice} onResume={resumeOffice} onPrepare={prepareReview} />)}</ul>
+              {turn.proposals?.map(item=><OfficeRoutingCard key={item.id} turn={turn.id} item={item} projects={projects}
+                onMenu={setRoutingMenu} blockMenu={hidden || chatHidden || overlay || !!scopeMenu || engineOpen || !!taskMenu}
+                onComplete={byKeyboard => { if (byKeyboard) requestAnimationFrame(() => field.current?.focus({preventScroll:true})); }} />)}
             </article>)}
             {!turns.length && <p className="office-detached-empty">현재 작업 화면을 보면서 새 일을 맡길 수 있어요.</p>}
           </div>
@@ -352,13 +350,12 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
         <label><SearchIcon /><input type="search" aria-label="방울 찾기" value={scopeFilter} onChange={e => setScopeFilter(e.target.value)}
           placeholder="방울 찾기" /></label>
         {!scopeFilter && <>
-          <button onClick={() => pick(undefined)} aria-current={scope === undefined}>입력에서 찾기</button>
+          <button onClick={() => pick(undefined)} aria-current={scope === undefined}>자동으로 방울 배정</button>
           <button onClick={() => pick(GENERAL_SCOPE)} aria-current={scope === GENERAL_SCOPE}>일반 대화</button>
         </>}
         {projects.filter(p => p.name.toLocaleLowerCase().includes(scopeFilter.trim().toLocaleLowerCase())).map(p =>
           <button type="button" key={p.id} aria-current={scope === p.id} onClick={() => pick(p.id)}><ProjectMark space={p} />{p.name}</button>)}
         {!scopeFilter && <div className="office-scope-utilities">
-          <button type="button" onClick={() => pick(null)} aria-current={scope === null}><NewDropMark />이 요청에 새 방울</button>
           <button type="button" onClick={() => { scopeMenu?.focus(); setScopeMenu(null); onNew(); }}><FolderLinkIcon />기존 폴더 연결<ChevronIcon /></button>
         </div>}
         {!!scopeFilter && !projects.some(p => p.name.toLocaleLowerCase().includes(scopeFilter.trim().toLocaleLowerCase())) && <p>이 이름의 방울이 없어요.</p>}
@@ -411,8 +408,9 @@ function OfficeTask({ run, space, picked, canPreview, menu, onMenu, onPreview, o
   const isStopping = run.note === '중지 중…';
   const state = isStopping ? run.note : !scoped && run.state === 'running' ? '답변 중' : officeStatus[run.state];
   const pending = run.state === 'queued' || run.state === 'running';
-  const canResume = !run.reviewOnly && (!scoped || canPreview) && ['interrupted', 'error', 'stopped'].includes(run.state);
-  const canStage = canPreview && run.state !== 'review';
+  const directOnly = run.state==='error' && run.engineIssue && run.provider==='gemini' && !!run.project && canPreview;
+  const canResume = !run.reviewOnly && !directOnly && (!scoped || canPreview) && ['interrupted', 'error', 'stopped'].includes(run.state);
+  const canStage = canPreview && run.state !== 'review' && !run.engineIssue;
   const canStop = pending && !isStopping;
   const resumeLabel = run.state === 'error' ? '다시 시도' : scoped ? '작업 이어가기' : '답변 이어가기';
   const needsReview = run.state === 'review';
@@ -433,6 +431,8 @@ function OfficeTask({ run, space, picked, canPreview, menu, onMenu, onPreview, o
       <div className="office-task-actions">
         {needsReview ? <button ref={reviewButton} type="button" className="office-task-action" aria-expanded={review} onClick={toggleReview}>
           <ShieldIcon />{review ? '검토 닫기' : '검토하기'}
+        </button> : directOnly ? <button type="button" className="office-task-action" onClick={() => useStore.getState().openSession(run.project!)}>
+          <FolderLinkIcon />방울 열기
         </button> : canResume ? <button type="button" className="office-task-action" onClick={() => void onResume(run.id)}>
           <RefreshIcon />{resumeLabel}
         </button> : canStage && !design ? <button type="button" className="office-task-action" aria-label={`${run.title} 작업 화면 보기`}

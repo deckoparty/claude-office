@@ -1,12 +1,13 @@
 import type { OfficeData, Activity, Project, RateLimit } from '../types';
 import { inTauri, officeReceipt, readDesignImage, runChat, saveAttachment } from './bridge';
-import { GENERAL_SCOPE, MAX_OFFICE_PARALLEL, asksForOfficeStatus, lastOfficeScope, needsReview, officePlan, recoverOffice, rootsOverlap, summarizeOffice, type OfficeRun } from './officeRuns';
+import { GENERAL_SCOPE, MAX_OFFICE_PARALLEL, asksForOfficeStatus, needsReview, recoverOffice, rootsOverlap, summarizeOffice, type OfficeProposal, type OfficeRun } from './officeRuns';
 import { limitsFor } from './settings';
 import { allowsOffice, chosenEngine, providerName, type Provider } from './providers';
 import type { Settings } from './settings';
 import type { RunUsage } from './usage';
 import { spaceIdentityFor } from './spaceIdentity';
 import { designGuide, finishDesign } from './designComparison';
+import { planConversation } from './officeRouting';
 
 type Snapshot = { data: OfficeData; ready: boolean; running: string[]; settings: Settings; installed: (provider: Provider) => boolean };
 interface IO {
@@ -14,7 +15,7 @@ interface IO {
   commit: (fn: (data: OfficeData) => void) => void;
   persist: () => Promise<void>;
   issue: (p: string) => string;
-  create: (request: string) => Promise<Project>;
+  create: (title: string, managedId: string) => Promise<Project>;
   running: (add: boolean, id: string) => void;
   log: (id: string, activity: Omit<Activity, 'id' | 'at'>) => void;
   usage: (provider: Provider, id: string, at: string, u: RunUsage) => void;
@@ -32,6 +33,7 @@ export function createOffice(io: IO) {
   const workers = new Map<string, AbortController>();
   let pumping = false;
   let submitting = false;
+  const resolving = new Set<string>();
   const all = () => io.get().data.office?.flatMap(t => t.runs) ?? [];
   const find = (id: string) => all().find(r => r.id === id);
   const patch = (id: string, p: Partial<OfficeRun>) => io.commit(d => {
@@ -132,7 +134,9 @@ export function createOffice(io: IO) {
           patch(runner.id, { state: 'error', note: '연결된 방울을 찾을 수 없어요.' }); continue;
         }
         if (occupied(target)) continue;
-        const prev = [...all()].reverse().find(r => r.id !== runner.id && r.project === runner.project && r.state === 'done' && r.provider === runner.provider && r.session);
+        const prev = [...all()].reverse().find(r => r.id !== runner.id && r.project === runner.project
+          && r.state === 'done' && r.provider === runner.provider && r.session
+          && (runner.project === null || !runner.independent || r.id === runner.continueFrom));
         const started: OfficeRun = { ...runner, state: 'running', execution: io.issue('office'), cursor: 0,
           session: runner.session ?? prev?.session, note: undefined, ...(runner.retry ? { answer: undefined } : {}) };
         patch(runner.id, started);
@@ -141,6 +145,24 @@ export function createOffice(io: IO) {
       }
     } finally { pumping = false; }
   }
+
+  const proposal = (turnId: string, proposalId: string) => {
+    const turn = io.get().data.office?.find(t=>t.id===turnId);
+    const item = turn?.proposals?.find(p=>p.id===proposalId);
+    return turn && item ? {turn,item} : undefined;
+  };
+  const updateProposal = (turnId: string, proposalId: string, change: (item: OfficeProposal) => void) => io.commit(d => {
+    const item = d.office?.find(t=>t.id===turnId)?.proposals?.find(p=>p.id===proposalId);
+    if (item) change(item);
+  });
+  const engineIssue = (provider: Provider|null, review = false) => {
+    if (review) return;
+    if (!provider) return '먼저 기본 엔진을 골라 주세요.';
+    if (!allowsOffice(provider)) return providerName(provider) + '는 해당 방울을 직접 열어서 사용해 주세요.';
+    if (inTauri && !io.get().installed(provider)) {
+      return providerName(provider) + ' 설치를 확인해 주세요. 다른 실행기로 바꾸지 않았어요.';
+    }
+  };
 
   return {
     pump,
@@ -167,55 +189,112 @@ export function createOffice(io: IO) {
         await io.persist().catch(() => {});
         return id;
       }
-      const plan = officePlan(text, io.get().data.projects, selection, lastOfficeScope(previous));
-      if (plan.issue) throw new Error(plan.issue === 'too-many' ? '한 번에 방울 6개까지 맡길 수 있어요.'
-        : plan.issue === 'ambiguous' ? '방울마다 요청을 한 줄씩 적거나 대상을 직접 골라 주세요.'
-        : '어느 방울인지 골라 주세요.');
-      if (attachments.length && (plan.items.length !== 1 || plan.items[0].review || plan.items[0].mode === 'conversation')) {
-        throw new Error('첨부 파일은 방울 하나를 골라서 보내 주세요.');
+      const plan = planConversation(text, io.get().data.projects, previous, selection);
+      if (plan.invalid) throw new Error(plan.invalid === 'too-many' ? '한 번에 여섯 가지 일까지 맡길 수 있어요.' : '선택한 방울을 찾을 수 없어요.');
+      if (attachments.length && (plan.holds.length || plan.tasks.length !== 1 || plan.tasks[0].review || plan.tasks[0].mode === 'conversation')) {
+        throw new Error('첨부는 작업할 방울 하나를 정한 뒤 보내 주세요. 초안에 그대로 뒀어요.');
       }
       if (attachments.length > 10 || attachments.some(f => f.size > 25 * 1024 * 1024)) {
         throw new Error('첨부는 한 번에 10개, 파일당 25MB까지 가능해요.');
       }
-      // Snapshot all engine assignments before the first asynchronous save.
+      // Routing reads only local display metadata. Each worker receives its own
+      // clause and an immutable provider; the full message is conversation-only.
       const view = io.get();
-      const choices = plan.items.map(item => {
+      const choices = plan.tasks.map(item => {
         const drop = item.project ? view.data.projects.find(p => p.id === item.project) : undefined;
-        const provider = chosenEngine(view.settings.engine, drop);
-        if (item.review) return provider;
-        if (!provider) throw new Error('먼저 기본 엔진을 골라 주세요.');
-        if (!allowsOffice(provider)) throw new Error(providerName(provider) + '는 해당 방울을 직접 열어서 사용해 주세요.');
-        if (inTauri && !view.installed(provider)) {
-          throw new Error(providerName(provider) + ' 설치를 확인해 주세요. 다른 실행기로 바꾸지 않았어요.');
-        }
-        return provider;
+        const preceding = item.follow && all().find(r=>r.id===item.follow && r.project===drop?.id && !r.reviewOnly);
+        const provider = preceding ? preceding.provider : chosenEngine(view.settings.engine, drop);
+        return {provider, issue:engineIssue(provider,item.review)};
       });
+      if (!plan.holds.length && choices.length===1 && choices[0].issue) throw new Error(choices[0].issue);
+      if (attachments.length && choices[0]?.issue) throw new Error(choices[0].issue);
       submitting = true;
       try {
         const runs: OfficeRun[] = [];
-        for (const [index, item] of plan.items.entries()) {
-          const provider = choices[index];
-          const target = item.mode === 'space' ? io.get().data.projects.find(p => p.id === item.project)
-            : item.mode === 'create' ? await io.create(item.request) : undefined;
-          if (item.mode !== 'conversation' && !target) throw new Error('선택한 방울을 찾을 수 없어요.');
+        for (const [index,item] of plan.tasks.entries()) {
+          const target = item.project ? io.get().data.projects.find(p=>p.id===item.project) : undefined;
+          if (item.project && !target) throw new Error('정리하던 방울을 찾을 수 없어요.');
           const files = [];
-          if (target) for (const file of attachments) files.push({ name: file.name, path: await saveAttachment(target.dir, file) });
-          runs.push({ id: io.issue('task'), project: target?.id ?? null, title: target?.name ?? '', request: item.request,
-            ...(target ? { identity: spaceIdentityFor(target) } : {}),
-            at: time(), provider, state: item.review ? 'review' : 'queued', reviewOnly: item.review,
-            files: files.length ? files : undefined });
+          if (target) for (const file of attachments) files.push({ name:file.name, path:await saveAttachment(target.dir,file) });
+          runs.push({
+            id:io.issue('task'), project:target?.id ?? null, title:target?.name ?? '', request:item.request,
+            ...(target ? {identity:spaceIdentityFor(target),independent:true,continueFrom:item.follow,routedBy:item.routedBy} : {}),
+            at:time(), provider:choices[index].provider, state:item.review?'review':choices[index].issue?'error':'queued',
+            ...(choices[index].issue ? {engineIssue:true,note:choices[index].issue} : {}), reviewOnly:item.review,
+            files:files.length ? files : undefined,
+          });
         }
-        if (runs.some(r => r.project !== null && !io.get().data.projects.some(p => p.id === r.project))) throw new Error('작업을 보내는 동안 방울이 바뀌었어요.');
+        if (runs.some(r=>r.project!==null && !io.get().data.projects.some(p=>p.id===r.project)))
+          throw new Error('작업을 보내는 동안 방울이 바뀌었어요.');
+        const proposals = plan.holds.map<OfficeProposal>(hold=>({...hold,id:io.issue('route'),state:'waiting'}));
         const id = io.issue('turn');
-        io.commit(d => { (d.office ??= []).push({ id, text: text.trim(), at: time(), runs }); });
-        // The UI is not allowed to dispatch if the durable record cannot be saved.
+        io.commit(d=>{ (d.office??=[]).push({id,text:text.trim(),at:time(),runs,proposals:proposals.length ? proposals : undefined}); });
         try { await io.persist(); } catch {
-          for (const r of runs) patch(r.id, { state: 'interrupted', note: '요청을 저장하지 못해 실행하지 않았어요.' });
+          for (const r of runs) if (r.state==='queued') patch(r.id,{state:'interrupted',note:'요청을 저장하지 못해 실행하지 않았어요.'});
           return id;
         }
         pump();
         return id;
       } finally { submitting = false; }
+    },
+    async resolveProposal(turnId: string, proposalId: string, picked?: string) {
+      const entry=proposal(turnId,proposalId);
+      if (!entry || ['resolved','dismissed'].includes(entry.item.state) || resolving.has(proposalId)) return;
+      const item=entry.item;
+      const view=io.get();
+      if (!view.ready) return;
+      const target = item.kind==='choose'
+        ? view.data.projects.find(p=>p.id===(item.reservation?.project ?? picked))
+        : item.reservation ? view.data.projects.find(p=>p.id===item.reservation?.project) : undefined;
+      if (item.kind==='choose' && !target || picked && item.reservation && picked!==item.reservation.project)
+        throw new Error('작업할 방울을 다시 골라 주세요.');
+      const review = target && planConversation(item.request,view.data.projects,[],target.id).tasks[0]?.review === true;
+      const provider = item.reservation ? item.reservation.provider : chosenEngine(view.settings.engine,target);
+      const issue = engineIssue(provider,!!review);
+      if (issue) throw new Error(issue);
+      const reservation = item.reservation ?? { project:target?.id ?? io.issue('proj'), task:io.issue('task'), provider };
+      resolving.add(proposalId);
+      try {
+        // Persist explicit consent and stable IDs before creating any folder.
+        // A restart leaves a resume button, never a second folder or silent job.
+        if (item.state!=='reserved') {
+          updateProposal(turnId,proposalId,p=>{p.state='reserved';p.reservation=reservation;});
+          try { await io.persist(); } catch {
+            updateProposal(turnId,proposalId,p=>{p.state='waiting';p.reservation=undefined;});
+            throw new Error('선택을 저장하지 못해 아무 작업도 시작하지 않았어요.');
+          }
+        }
+        const chosen = target ?? await io.create(item.title ?? '새 작업', reservation.project).catch(() => {
+          throw new Error('작업 폴더를 만들지 못했어요. 다시 시도해 주세요.');
+        });
+        if (!chosen || chosen.id!==reservation.project || !io.get().data.projects.some(p=>p.id===chosen.id))
+          throw new Error('작업 폴더를 만들지 못했어요. 다시 시도해 주세요.');
+        const requiresReview = planConversation(item.request,io.get().data.projects,[],chosen.id).tasks[0]?.review === true;
+        io.commit(d=>{
+          const t=d.office?.find(v=>v.id===turnId);
+          const p=t?.proposals?.find(v=>v.id===proposalId);
+          if (!t || p?.state!=='reserved' || p.reservation?.task!==reservation.task) return;
+          if (!t.runs.some(r=>r.id===reservation.task)) t.runs.push({
+            id:reservation.task, project:chosen.id,title:chosen.name,identity:spaceIdentityFor(chosen),independent:true,routedBy:'confirmed',
+            request:item.request,at:time(),provider:reservation.provider,state:requiresReview?'review':'queued',reviewOnly:requiresReview,
+          });
+          p.state='resolved';
+        });
+        try { await io.persist(); } catch {
+          if (!requiresReview) patch(reservation.task,{state:'interrupted',note:'작업 기록을 저장하지 못해 시작하지 않았어요.'});
+          return;
+        }
+        pump();
+      } finally { resolving.delete(proposalId); }
+    },
+    async dismissProposal(turnId: string, proposalId: string) {
+      const entry=proposal(turnId,proposalId);
+      if (entry?.item.state!=='waiting' || resolving.has(proposalId)) return;
+      updateProposal(turnId,proposalId,p=>{p.state='dismissed';});
+      try { await io.persist(); } catch {
+        updateProposal(turnId,proposalId,p=>{p.state='waiting';});
+        throw new Error('보류 상태를 저장하지 못했어요.');
+      }
     },
     stop(id: string) {
       const r = find(id);
@@ -240,10 +319,10 @@ export function createOffice(io: IO) {
           if (alive) { patch(id, { state: 'running', note: undefined }); void execute(r, true); return; }
         } catch { patch(id, { note: '이전 실행 상태를 확인할 수 없어 새 작업을 시작하지 않았어요.' }); return; }
       }
-      if (!allowsOffice(r.provider) || (inTauri && !io.get().installed(r.provider))) {
-        patch(id, { note: (r.provider ? providerName(r.provider) : '저장된 실행기') + '를 사용할 수 없어요. 설정에서 실행기를 확인해 주세요.' }); return;
-      }
-      patch(id, { state: 'queued', note: undefined, retry: Boolean(r.execution) });
+      const provider = r.provider ?? (r.engineIssue && !r.execution && !r.session ? chosenEngine(io.get().settings.engine,p) : null);
+      const issue = engineIssue(provider);
+      if (issue) { patch(id,{note:issue}); return; }
+      patch(id, { provider, engineIssue: undefined, state: 'queued', note: undefined, retry: Boolean(r.execution) });
       pump();
     },
   };
