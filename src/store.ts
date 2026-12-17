@@ -1,3 +1,5 @@
+import { addMeasurement, measuredRequest, readUsageReceipts, readUsageSeries, type RunUsage, type UsageSnapshot } from './lib/usage';
+import type { Provider } from './lib/providers';
 import { create } from 'zustand';
 import type { Activity, AskField, OfficeData, Phase, Project, RateLimit, SavedChat, Section, StaffState } from './types';
 import { agentStatus, browserInfo, ensureProjectDir, loadData, runChat, saveData, type AgentStatus } from './lib/bridge';
@@ -85,7 +87,7 @@ const emptyData = (): OfficeData => ({
 
 /** 저장된 데이터를 현재 형식으로 올린다. v2(종류별 프로젝트) 는 섹션 하나로 모은다. */
 export function migrate(raw: unknown): OfficeData | null {
-  const d = raw as { version?: number; projects?: any[]; sections?: Section[]; today?: string[]; usage?: OfficeData['usage']; office?: unknown } | null;
+  const d = raw as { version?: number; projects?: any[]; sections?: Section[]; today?: string[]; usage?: OfficeData['usage']; office?: unknown; usageByEngine?: unknown; usageReceipts?: unknown } | null;
   if (!d || (d.version !== 2 && d.version !== 3)) return null;
   // 깨진 문서를 첫 실행 데이터로 바꾸지 않는다. v2의 선택 필드는 그대로 허용한다.
   if (!Array.isArray(d.projects) || d.projects.some(p => !p || typeof p.id !== 'string')) return null;
@@ -102,7 +104,7 @@ export function migrate(raw: unknown): OfficeData | null {
     suggestions: p.suggestions ?? [],
     staff: { ...emptyStaff(), ...Object.fromEntries(Object.entries(p.staff ?? {}).map(([k, v]) => [k, { ...(v as StaffState), status: 'idle' as const }])) },
   }));
-  return { ...base, version: 3, sections, projects, today: (d.today ?? []).filter((id) => projects.some((p) => p.id === id)), usage: d.usage ?? base.usage, ...(d.office === undefined ? {} : { office: d.office }) };
+  return { ...base, version: 3, sections, projects, today: (d.today ?? []).filter((id) => projects.some((p) => p.id === id)), usage: d.usage ?? base.usage, ...(d.usageByEngine === undefined ? {} : { usageByEngine: readUsageSeries(d.usageByEngine) }), ...(d.usageReceipts === undefined ? {} : { usageReceipts: readUsageReceipts(d.usageReceipts) }), ...(d.office === undefined ? {} : { office: d.office }) };
 }
 
 /** Validate the parts that are rendered and edited after boot, after applying compatibility defaults. */
@@ -137,7 +139,6 @@ interface Store {
   browserFocus: number;
   focusBrowser: () => void;
   running: string[];
-  session: { tokens: number; costUsd: number; runs: number };
   settings: Settings;
   setSettings: (s: Partial<Settings>) => void;
   init: () => Promise<void>;
@@ -202,22 +203,34 @@ export const useStore = create<Store>((set, get) => {
   const teamOn = () => get().settings.team && get().settings.provider === 'claude';
   const staffOf = (p: Project, who: string) => (p.staff[who] ??= idle());
 
+  const countUsage = (provider: Provider, runId: string, requestAt: string, usage: RunUsage) => {
+    const sample: UsageSnapshot = { runId, requestAt, usage };
+    const snapshot = get().data;
+    const seen = snapshot.usageReceipts ?? [];
+    const next = measuredRequest(seen, runId);
+    if (next === seen || snapshot.usageByEngine?.[provider]?.runId === runId) return;
+    commit(d => {
+      d.usageReceipts = next;
+      d.usageByEngine = addMeasurement(d.usageByEngine ?? {}, provider, sample);
+      // Retain legacy totals for older on-disk readers. The new UI reports the measured inclusive sample.
+      const cached = (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0);
+      d.usage.inputTokens += Math.max(0, (usage.inputTokens ?? 0) - cached);
+      d.usage.outputTokens += usage.outputTokens ?? 0; d.usage.cacheTokens += cached;
+      d.usage.costUsd += usage.costUsd ?? 0; d.usage.runs += 1;
+    });
+  };
+  const setLimit = (l: RateLimit) => set({ rateLimits: { ...get().rateLimits, [l.kind]: l } });
+
   const office = createOffice({
     get: () => ({ ...get(), installed: id => !!get().agents[id]?.office_installed }),
     commit, persist, issue: uid, log: act,
     parse: raw => parseMarkers(raw).text,
     create: (request) => get().createSession({
-      sectionId: get().data.sections[0]?.id ?? '', newSectionName: get().data.sections.length ? undefined : '프로젝트',
+      sectionId: get().data.sections[0]?.id ?? '', newSectionName: get().data.sections.length ? undefined : '스페이스',
       title: titleFrom(request), prompt: '', folder: '', background: true,
     }),
     running: (add, id) => set(s => ({ running: add ? [...new Set([...s.running, id])] : s.running.filter(p => p !== id) })),
-    usage: u => {
-      commit(d => {
-        d.usage.inputTokens += u.inputTokens; d.usage.outputTokens += u.outputTokens; d.usage.cacheTokens += u.cacheTokens;
-        d.usage.costUsd += u.costUsd; d.usage.runs += 1;
-      });
-      set(s => ({ session: { tokens: s.session.tokens + u.inputTokens + u.outputTokens, costUsd: s.session.costUsd + u.costUsd, runs: s.session.runs + 1 } }));
-    },
+    usage: countUsage, rateLimit: setLimit,
   });
 
   let opening: Promise<void> | undefined;
@@ -261,7 +274,6 @@ export const useStore = create<Store>((set, get) => {
     focusBrowser: () => set({ browserFocus: get().browserFocus + 1 }),
     rateLimits: {},
     running: [],
-    session: { tokens: 0, costUsd: 0, runs: 0 },
     settings: loadSettings(),
     setSettings(p) {
       const next = { ...get().settings, ...p };
@@ -410,9 +422,10 @@ export const useStore = create<Store>((set, get) => {
       const delegates = new Map<string, string>(); // 위임 tool_use id → 직원 id
       const roleName = (id: string) => rolesOf().find((r) => r.id === id)?.name ?? id;
       let replyId = '';
+      const runId = uid('run'), requestAt = now();
       try {
         await runChat({
-          runId: uid('run'), provider: cfg.provider, prompt: `${opts?.prompt ?? text}${attached}${browserNote}`, project: project.dir, allowed: ALLOWED,
+          runId, provider: cfg.provider, prompt: `${opts?.prompt ?? text}${attached}${browserNote}`, project: project.dir, allowed: ALLOWED,
           tools: cfg.team ? `${TOOLS},Agent` : TOOLS, effort, maxBudget,
           guide: buildGuide(project.imported, { ...cfg, cdpPort: get().cdpPort }),
           // 이전 대화는 같은 모델일 때만 이어 간다 (다른 모델의 대화 번호는 쓸 수 없다)
@@ -448,12 +461,8 @@ export const useStore = create<Store>((set, get) => {
             patch(projectId, (p) => { const s = staffOf(p, who); s.last = t.label; s.actions += 1; });
             log({ kind: 'tool', tool: t.tool, who, label: t.label, detail: t.detail });
           },
-          onUsage: (u) => {
-            commit((d) => { d.usage.inputTokens += u.inputTokens; d.usage.outputTokens += u.outputTokens; d.usage.cacheTokens += u.cacheTokens; d.usage.costUsd += u.costUsd; d.usage.runs += 1; });
-            const s = get().session;
-            set({ session: { tokens: s.tokens + u.inputTokens + u.outputTokens, costUsd: s.costUsd + u.costUsd, runs: s.runs + 1 } });
-          },
-          onRateLimit: (l) => set({ rateLimits: { ...get().rateLimits, [l.kind]: l } }),
+          onUsage: u => countUsage(cfg.provider, runId, requestAt, u),
+          onRateLimit: cfg.provider === 'claude' ? setLimit : undefined,
         });
         log({ kind: 'done', who: 'lead', label: '이번 요청을 마쳤습니다', detail: finalText.slice(0, 600) });
       } catch (e) {

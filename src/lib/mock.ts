@@ -36,9 +36,6 @@ export async function mockChat(req: ChatRequest): Promise<void> {
   req.onDelegateDone?.('a1');
   await wait(500);
   req.onDelegateDone?.('a2');
-  req.onRateLimit?.({ kind: 'five_hour', status: 'allowed', utilization: 0.11 });
-  req.onRateLimit?.({ kind: 'seven_day', status: 'allowed', utilization: 0.05 });
-  req.onUsage?.({ inputTokens: 1200, outputTokens: 340, cacheTokens: 800, costUsd: 0.012 });
   req.onText?.([
     '## 작업 계획', '',
     '| 문서 | 확인할 내용 |', '| --- | --- |',

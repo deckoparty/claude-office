@@ -1,5 +1,6 @@
 import type { OfficeData, RateLimit } from '../types';
 import { providerName, type EngineId, type Provider } from './providers';
+import { decodeClaudeLimits, decodeUsage, type RunUsage } from './usage';
 import { handleCodex, handleGemini } from './agents';
 import { describeTool, type ToolUse } from './tools';
 
@@ -9,12 +10,6 @@ export type { ToolUse };
 /** Tauri 안에서 도는지. 아니면(브라우저 `npm run dev`) 미리보기용 모의 실행기를 쓴다. */
 export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-export interface RunUsage {
-  inputTokens: number;
-  outputTokens: number;
-  cacheTokens: number;
-  costUsd: number;
-}
 export interface ChatRequest {
   runId: string;
   provider: Provider;
@@ -163,19 +158,12 @@ function handleClaude(ev: Record<string, any>, req: ChatRequest): string | undef
       if (ev.subtype === 'task_notification' && typeof ev.tool_use_id === 'string') req.onDelegateDone?.(ev.tool_use_id);
       return;
     case 'rate_limit_event': {
-      const wins = ev.rate_limit_info?.unifiedWindows as Record<string, any> | undefined;
-      for (const [kind, w] of Object.entries(wins ?? {}))
-        req.onRateLimit?.({ kind, status: String(w.status ?? ''), resetsAt: w.resetsAt, utilization: typeof w.utilization === 'number' ? w.utilization : undefined });
+      for (const result of decodeClaudeLimits(ev.rate_limit_info)) req.onRateLimit?.(result);
       return;
     }
     case 'result': {
-      const u = ev.usage ?? {};
-      req.onUsage?.({
-        inputTokens: u.input_tokens ?? 0,
-        outputTokens: u.output_tokens ?? 0,
-        cacheTokens: (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
-        costUsd: typeof ev.total_cost_usd === 'number' ? ev.total_cost_usd : 0,
-      });
+      const usage = decodeUsage('claude', ev.usage, ev.total_cost_usd);
+      if (usage) req.onUsage?.(usage);
       return ev.is_error ? String(ev.result ?? 'Claude 실행 오류') : undefined;
     }
   }

@@ -171,3 +171,33 @@ describe('main execution without a Claude installation', () => {
     expect(runChat).not.toHaveBeenCalled();
   });
 });
+
+describe('spaces and general conversation', () => {
+  it('allows a fresh general question without creating a space, and resumes only its own conversation', async () => {
+    const { api, data, tasks, state } = setup([]);
+    const sid = 'f51e1640-c6eb-4b36-9a80-53d4cf58f67c';
+    state.settings.officeProvider = 'codex';
+    runChat.mockImplementationOnce(async req => { req.onSession?.(sid); req.onText?.('좋은 아침이에요.'); });
+    await api.submit('안녕');
+    await vi.waitFor(() => expect(tasks()[0]).toMatchObject({ project: null, title: '', state: 'done', answer: '좋은 아침이에요.' }));
+    expect(data.projects).toEqual([]);
+    expect(runChat).toHaveBeenNthCalledWith(1,expect.objectContaining({ project:'', tools:'', allowed:'', provider:'codex' }));
+    data.projects.push(target('d','덱코'));
+    await api.submit('덱코 타이틀을 검토해 줘.');
+    await vi.waitFor(() => expect(tasks()[1].state).toBe('done'));
+    expect(runChat.mock.calls[1][0]).toMatchObject({ project:'projects/d', resume:undefined });
+    await api.submit('덱코에서 했던 일 말고 일반 질문이에요.', '@general');
+    await vi.waitFor(() => expect(tasks()[2].state).toBe('done'));
+    expect(runChat.mock.calls[2][0]).toMatchObject({ project:'', resume:sid });
+    expect(tasks().map(t => t.project)).toEqual([null,'d',null]);
+  });
+  it('requires explicit creation and does not attach project artifacts to an unscoped prompt', async () => {
+    const { api, data, tasks } = setup([]);
+    await expect(api.submit('이 파일을 읽어 줘.', undefined, [new File(['demo'],'sample.txt')])).rejects.toThrow('스페이스 하나');
+    expect(data.projects).toEqual([]);
+    await api.submit('작업 시안 초안', null);
+    await vi.waitFor(() => expect(tasks()[0].state).toBe('done'));
+    expect(data.projects).toHaveLength(1);
+    expect(tasks()[0].project).toBe(data.projects[0].id);
+  });
+});

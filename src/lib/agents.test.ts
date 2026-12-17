@@ -25,7 +25,7 @@ describe('codex 출력 해석', () => {
     expect(r.onText).toHaveBeenCalledWith('a.txt 를 만들게요.');
     expect(r.onTool).toHaveBeenCalledTimes(1); // 시작만 센다 (완료는 중복)
     expect(r.onTool.mock.calls[0][0].label).toBe('실행: Set-Content a.txt hi');
-    expect(r.onUsage).toHaveBeenCalledWith({ inputTokens: 54565 - 47872, outputTokens: 171, cacheTokens: 47872, costUsd: 0 });
+    expect(r.onUsage).toHaveBeenCalledWith({ inputTokens: 54565, outputTokens: 171, cacheReadTokens: 47872 });
   });
   it('실패는 문자열로 돌려준다', () => {
     expect(feed(req('codex'), [{ type: 'turn.failed', error: { message: '로그인이 필요합니다' } }])).toBe('로그인이 필요합니다');
@@ -50,6 +50,6 @@ describe('gemini 출력 해석', () => {
     expect(r.onSession).toHaveBeenCalledWith('g-1');
     expect(r.onText).toHaveBeenCalledWith('파일을 만들게요.');
     expect(r.onTool.mock.calls[0][0]).toMatchObject({ tool: 'Write', label: 'app.js 만들기' });
-    expect(r.onUsage).toHaveBeenCalledWith({ inputTokens: 100, outputTokens: 20, cacheTokens: 0, costUsd: 0 });
+    expect(r.onUsage).toHaveBeenCalledWith({ inputTokens: 100, outputTokens: 20 });
   });
 });

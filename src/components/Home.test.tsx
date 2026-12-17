@@ -20,7 +20,7 @@ describe('작업실', () => {
     const home = renderToStaticMarkup(<Home onAsk={() => {}} onNew={() => {}} />);
     expect(home).toContain('aria-label="작업 요청"');
     expect(home).not.toContain('role="dialog"');
-    expect(home).not.toContain('aria-label="세션 검색"');
+    expect(home).not.toContain('aria-label="스페이스 검색"');
     expect(home).toMatch(/type="submit"[^>]+disabled/);
   });
 

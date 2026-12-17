@@ -93,7 +93,7 @@ function OfficeRecovery({ retry }: { retry: () => Promise<void> }) {
     <main className="office-recovery" aria-labelledby="recovery-title">
       <section>
         <p className="recovery-brand">{APP_NAME}</p>
-        <h1 id="recovery-title">저장된 세션을 열지 못했어요.</h1>
+        <h1 id="recovery-title">저장된 스페이스를 열지 못했어요.</h1>
         <p>기존 데이터는 그대로 두었습니다. 저장소가 다시 연결되면 재시도해 주세요.</p>
         <div className="actions">
           <button className="primary" disabled={busy} onClick={async () => {
@@ -113,6 +113,7 @@ function OfficeRecovery({ retry }: { retry: () => Promise<void> }) {
 
 export default function App() {
   const { ready, loadError, init, data, running, view, activeId, goHome, goLibrary, openSession, deleteSession, renameSession, browserFocus, dismissAsk } = useStore();
+  const [usageOverlay, setUsageOverlay] = useState(false);
   const [newIn, setNewIn] = useState<string | null>(null);
   const [settings, setSettings] = useState<SettingsTab | null>(null);
   const confirmedClose = useRef(false);
@@ -158,8 +159,10 @@ export default function App() {
           finally { closePrompt.current = false; }
         };
         closePrompt.current = true;
-        if (!state.running.length) { void leave(); return; }
-        setAsk({ message: `실행 중인 작업 ${state.running.length}개가 있어요. 닫으면 멈추고, 다시 열었을 때 이어갈 수 있어요. 계속 실행하려면 이 창을 최소화하세요.`,
+        const general = state.data.office?.some(t => t.runs.some(r => r.project === null && r.state === 'running'));
+        const activeCount = state.running.length + (general ? 1 : 0);
+        if (!activeCount) { void leave(); return; }
+        setAsk({ message: `실행 중인 요청 ${activeCount}개가 있어요. 닫으면 멈추고, 다시 열었을 때 이어갈 수 있어요. 계속 실행하려면 이 창을 최소화하세요.`,
           yes: '기록 저장 후 종료', no: '계속 작업', onYes: () => { void leave(); } });
       });
       if (disposed) off(); else unlisten = off;
@@ -181,7 +184,7 @@ export default function App() {
   const panelOpen = docked || !!sessions;
   // Do not interrupt a user dialog with an agent's information prompt.
   const modal = ask ? 'confirm' : newIn !== null ? 'new' : settings ? 'settings' : inWork && project.ask?.length ? 'information' : null;
-  const overlay = !!(modal || menu || sessions || projectSearch);
+  const overlay = !!(modal || menu || sessions || projectSearch || usageOverlay);
   const closeModal = () => {
     if (modal === 'confirm') { setAsk(null); closePrompt.current = false; }
     if (modal === 'new') setNewIn(null);
@@ -191,7 +194,7 @@ export default function App() {
   const sessionList = inWork && (
     <aside className="sidebar" id="work-sessions" aria-label="오늘 작업">
       <div className="grouphead"><span>오늘 작업</span>
-        <IconButton label="새 세션" onClick={() => { setSessions(null); setNewIn(project.sectionId); }}><PlusIcon /></IconButton>
+        <IconButton label="새 스페이스" onClick={() => { setSessions(null); setNewIn(project.sectionId); }}><PlusIcon /></IconButton>
       </div>
       <div className="groups">
         {today.map((p) => (
@@ -210,29 +213,29 @@ export default function App() {
     }}>
       <SpaceBrandRuntime />
       <div className="shell-context" inert={modal ? true : undefined}>
-        <TitleBar
+        <TitleBar onUsageOverlay={setUsageOverlay}
           onBack={view !== 'home' ? goHome : undefined}
           onSettings={() => { setSessions(null); setMenu(null); setProjectSearch(null); setSettings('general'); }}
           navigation={view === 'home' ? <>
-            <IconButton label="세션 기록" onClick={goLibrary}><HistoryIcon /></IconButton>
-            <button type="button" className="iconbtn" aria-label="프로젝트 검색" title="프로젝트 검색" aria-expanded={!!projectSearch}
+            <IconButton label="스페이스 기록" onClick={goLibrary}><HistoryIcon /></IconButton>
+            <button type="button" className="iconbtn" aria-label="스페이스 검색" title="스페이스 검색" aria-expanded={!!projectSearch}
               onClick={e => setProjectSearch(projectSearch ? null : e.currentTarget)}><SearchIcon /></button>
             {projectSearch && <OfficeSearch anchor={projectSearch} projects={data.projects} close={() => setProjectSearch(null)}
               open={id => { setProjectSearch(null); openSession(id); }} />}
           </> : inWork && <>
-            <button className="iconbtn" type="button" title="세션 목록" aria-label="세션 목록" aria-expanded={panelOpen} aria-controls={panelOpen ? 'work-sessions' : undefined}
+            <button className="iconbtn" type="button" title="스페이스 목록" aria-label="스페이스 목록" aria-expanded={panelOpen} aria-controls={panelOpen ? 'work-sessions' : undefined}
               onClick={e => { setMenu(null); if (compact) setSessions(sessions ? null : e.currentTarget); else setRail(!docked); }}>
               <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                 <rect x="2" y="3" width="16" height="14" rx="2.5" /><path d="M8 3v14" />
               </svg>
             </button>
             {sessions && <Popover anchor={sessions} focusWithin onClose={() => setSessions(null)}>{sessionList}</Popover>}
-            {!panelOpen && <IconButton label="새 세션" onClick={() => setNewIn(project.sectionId)}><PlusIcon /></IconButton>}
+            {!panelOpen && <IconButton label="새 스페이스" onClick={() => setNewIn(project.sectionId)}><PlusIcon /></IconButton>}
           </>}
           title={inWork && <>
             <span className="tb-section">{sectionName(project.sectionId)}</span>
             <EditableText key={project.id} as="h1" value={project.name} onSave={(v) => renameSession(project.id, v)} />
-            <button type="button" className="iconbtn" title="세션 관리" aria-label="세션 관리" aria-expanded={!!menu}
+            <button type="button" className="iconbtn" title="스페이스 관리" aria-label="스페이스 관리" aria-expanded={!!menu}
               onClick={e => { setSessions(null); setMenu(menu ? null : e.currentTarget); }}>
               <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                 <circle cx="2.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="13.5" cy="8" r="1.3"/>
@@ -244,8 +247,8 @@ export default function App() {
                 {inTauri && <button onClick={() => { menu.focus(); setMenu(null); void openPath(project.dir); }}><FolderIcon />폴더 열기</button>}
                 <button className="danger" onClick={() => {
                   menu.focus(); setMenu(null);
-                  setAsk({ message: `'${project.name}' 세션을 목록에서 지울까요? 폴더의 파일은 남습니다.`, yes: '삭제', onYes: () => deleteSession(project.id) });
-                }}><TrashIcon />세션 삭제</button>
+                  setAsk({ message: `'${project.name}' 스페이스를 목록에서 지울까요? 폴더의 파일은 남습니다.`, yes: '삭제', onYes: () => deleteSession(project.id) });
+                }}><TrashIcon />스페이스 삭제</button>
               </div>
             </Popover>}
           </>}

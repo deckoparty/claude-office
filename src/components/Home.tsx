@@ -90,17 +90,17 @@ export function Home({ onNew, onAsk }: { onNew: (sectionId: string) => void; onA
   const current = sessionsInScope(data.projects, query, scope);
   const n = current.filter(p => chosenIds.has(p.id)).length;
   const select = (id: string) => { setScope(id); setQuery(''); edit(null); };
-  const groups = [{ id: '', name: '모든 세션' }, ...data.sections];
+  const groups = [{ id: '', name: '모든 스페이스' }, ...data.sections];
 
   const empty = !data.projects.length;
   const welcome = empty && !manage;
   const removeSession = (p: Project) => onAsk({
-    message: (running.includes(p.id) ? '진행 중인 작업이 중지됩니다. ' : '') + '‘' + p.name + '’ 세션과 대화 기록을 삭제할까요? 폴더와 파일은 남습니다.',
+    message: (running.includes(p.id) ? '진행 중인 작업이 중지됩니다. ' : '') + '‘' + p.name + '’ 스페이스와 대화 기록을 삭제할까요? 폴더와 파일은 남습니다.',
     yes: '삭제', onYes: () => { deleteSession(p.id); setPicked(ids.filter(id => id !== p.id)); },
   });
   const removeGroup = (g: Section, list: Project[]) => onAsk({
     message: (list.some(p => running.includes(p.id)) ? '진행 중인 작업이 중지됩니다. ' : '') +
-      '‘' + g.name + '’ 섹션' + (list.length ? '과 세션 ' + list.length + '개의 대화 기록' : '') + '을 삭제할까요? 폴더와 파일은 남습니다.',
+      '‘' + g.name + '’ 섹션' + (list.length ? '과 스페이스 ' + list.length + '개의 대화 기록' : '') + '을 삭제할까요? 폴더와 파일은 남습니다.',
     yes: '삭제', onYes: () => { deleteSection(g.id); if (scope === g.id) select(''); },
   });
   return (
@@ -113,7 +113,7 @@ export function Home({ onNew, onAsk }: { onNew: (sectionId: string) => void; onA
         <header className="desk-head">
           <h1>{manage ? '섹션 관리' : '작업실'}</h1>
           {manage ? <button onClick={() => { edit(null); setManage(false); }}>돌아가기</button>
-            : <button className="primary" onClick={() => onNew(group?.id || data.sections[0]?.id)}><PlusIcon />새 세션</button>}
+            : <button className="primary" onClick={() => onNew(group?.id || data.sections[0]?.id)}><PlusIcon />새 스페이스</button>}
         </header>
         {!manage && <div className="desk-scope">
           <Select value={scope} options={groups.map(g => ({ value: g.id, label: g.name + ' (' + size(g.id) + ')' }))}
@@ -135,19 +135,19 @@ export function Home({ onNew, onAsk }: { onNew: (sectionId: string) => void; onA
           {editing === 'add' ? <NameField name="" submit={v => { select(addSection(v)); setManage(false); }} cancel={() => edit(null)} />
             : <button className="desk-add" onClick={() => edit('add')}><PlusIcon />섹션 추가</button>}
         </nav>
-        {!manage && <section className="desk-main" aria-label="세션 목록">
+        {!manage && <section className="desk-main" aria-label="스페이스 목록">
             <div className="desk-filter">
               <label>
                 <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
                   <circle cx="8.5" cy="8.5" r="5.8" /><path d="m13 13 4.5 4.5" strokeLinecap="round" />
                 </svg>
-                <input aria-label="세션 검색" placeholder="세션 검색" value={query} onChange={e => setQuery(e.target.value)}
+                <input aria-label="스페이스 검색" placeholder="스페이스 검색" value={query} onChange={e => setQuery(e.target.value)}
                   onKeyDown={e => { if (!e.nativeEvent.isComposing && e.key === 'Escape') setQuery(''); }} />
               </label>
               {query && <IconButton label="검색 지우기" onClick={() => setQuery('')}><CloseIcon /></IconButton>}
             </div>
             <div className="desk-selection">
-              <label className="desk-check"><input className="setting-native-input" type="checkbox" aria-label="표시된 세션 모두 선택" disabled={!current.length}
+              <label className="desk-check"><input className="setting-native-input" type="checkbox" aria-label="표시된 스페이스 모두 선택" disabled={!current.length}
                 checked={!!current.length && n === current.length} ref={el => { if (el) el.indeterminate = n > 0 && n < current.length; }}
                 onChange={() => setPicked(chooseScope(ids, current))} /><span aria-hidden="true"><SettingTick /></span></label>
               {ids.length ? <>
@@ -179,8 +179,8 @@ export function Home({ onNew, onAsk }: { onNew: (sectionId: string) => void; onA
               })}
             </ul>
             {!current.length && <div className="desk-none">
-              {query ? <><p>일치하는 세션이 없어요.</p><button onClick={() => setQuery('')}>검색 지우기</button></>
-                : <button onClick={() => onNew(scope)}><PlusIcon />이 섹션에 새 세션 만들기</button>}
+              {query ? <><p>일치하는 스페이스가 없어요.</p><button onClick={() => setQuery('')}>검색 지우기</button></>
+                : <button onClick={() => onNew(scope)}><PlusIcon />이 섹션에 새 스페이스 만들기</button>}
             </div>}
         </section>}
       </div>}

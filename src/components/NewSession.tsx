@@ -69,7 +69,7 @@ export function SessionForm({ sectionId, close, onManage, onSectionChange }: {
       await createSession(request);
       close?.();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '세션을 만들지 못했어요. 작업 폴더를 확인하고 다시 시도해 주세요.');
+      setError(reason instanceof Error ? reason.message : '스페이스를 만들지 못했어요. 작업 폴더를 확인하고 다시 시도해 주세요.');
       setBusy(false);
     }
   };
@@ -84,7 +84,7 @@ export function SessionForm({ sectionId, close, onManage, onSectionChange }: {
         if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); close?.(); }
       }}>
       <header>
-        {close ? <h2 id="new-session-heading">새 세션</h2> : <h1 id="new-session-heading">어떤 작업을 맡길까요?</h1>}
+        {close ? <h2 id="new-session-heading">새 스페이스</h2> : <h1 id="new-session-heading">어떤 작업을 맡길까요?</h1>}
         {close && <button type="button" className="iconbtn" aria-label="닫기" disabled={locked} onClick={close}><CloseIcon /></button>}
       </header>
       <fieldset disabled={locked}>
@@ -107,7 +107,7 @@ export function SessionForm({ sectionId, close, onManage, onSectionChange }: {
             : hasText && <small>Ctrl / ⌘ + Enter로 시작</small>}
         </div>
         <div className="session-settings">
-          <label>세션 이름<input value={title} onChange={e => setTitle(e.target.value)} placeholder={hasText || linked ? autoTitle : '첫 요청에서 자동으로 정해요'} /></label>
+          <label>스페이스 이름<input value={title} onChange={e => setTitle(e.target.value)} placeholder={hasText || linked ? autoTitle : '첫 요청에서 자동으로 정해요'} /></label>
           <div className="session-section">섹션
             <div>
               {newSec === null ? <>

@@ -1,3 +1,4 @@
+import type { UsageByEngine } from './lib/usage';
 import type { OfficeTurn } from "./lib/officeRuns";
 
 /** 기획 → 설계 → 개발 → 테스트 → 유지보수 */
@@ -104,6 +105,10 @@ export interface OfficeData {
   /** 오늘 작업으로 고른 세션 */
   today: string[];
   usage: Usage;
+  /** Measured per-engine samples; historical totals do not invent attribution. */
+  usageByEngine?: UsageByEngine;
+  /** Recent telemetry receipts prevent duplicates during native replay. */
+  usageReceipts?: string[];
   /** Persistent main thread. Native processes still run independently of these records. */
   office?: OfficeTurn[];
 }

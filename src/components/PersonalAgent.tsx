@@ -6,7 +6,7 @@ import './PersonalAgent.css';
 interface Props {
   profile: AgentProfile;
   mood?: AgentMood;
-  size?: 'hero' | 'inline' | 'option' | 'preview';
+  size?: 'hero' | 'inline' | 'option' | 'preview' | 'presence';
   reactive?: boolean;
 }
 
@@ -27,7 +27,7 @@ export function PersonalAgent({ profile, mood = 'rest', size = 'hero', reactive 
     root.current?.style.removeProperty('--look-x');
     root.current?.style.removeProperty('--look-y');
   };
-  const lively = profile.motion && reactive && (size === 'hero' || size === 'preview');
+  const lively = profile.motion && reactive && (size === 'hero' || size === 'preview' || size === 'presence');
   return <svg ref={root} className={'personal-agent personal-agent--' + size} viewBox="0 0 150 119" aria-hidden="true" focusable="false"
     data-mood={mood} data-motion={profile.motion || undefined} data-lively={lively || undefined} data-agent-shape={profile.shape} data-agent-color={profile.color}
     style={{ '--pet-color': colorFor(profile), '--eye-line': shapeFor(profile.shape).eyeLine + 'px' } as CSSProperties}

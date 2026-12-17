@@ -93,14 +93,19 @@ pub(super) fn safe_session_id(value: &str) -> bool {
 
 /// Tightly scoped official `exec` recipe, entirely fixed except an owned
 /// session UUID and reasonable effort. The prompt only travels over stdin.
-pub(super) fn codex_office_args(cmd: &mut Command, resume: Option<&str>, effort: &str) -> Result<(), String> {
+pub(super) fn codex_office_args(cmd: &mut Command, resume: Option<&str>, effort: &str, conversation: bool) -> Result<(), String> {
     if resume.is_some_and(|id| !super::office_id(&format!("office_{id}"))) {
         return Err("저장된 Codex 대화 번호를 확인할 수 없어요.".into());
     }
     cmd.args(["exec", "--json", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
-        "--strict-config", "--permission-profile", "space-office"]);
+        "--strict-config", "--permission-profile", if conversation { "space-talk" } else { "space-office" }]);
+    if conversation {
+        cmd.args(["-c", r#"permissions.space-talk={filesystem={":root"="deny",":minimal"="read"},network={enabled=false}}"#,
+            "-c", "features.shell_tool=false", "-c", "features.request_permissions_tool=false"]);
+    } else {
+        cmd.args(["-c", r#"permissions.space-office={extends=":workspace",filesystem={":root"="deny",":minimal"="read",":tmpdir"="deny",":slash_tmp"="deny"},network={enabled=false}}"#]);
+    }
     for opt in [
-        r#"permissions.space-office={extends=":workspace",filesystem={":root"="deny",":minimal"="read",":tmpdir"="deny",":slash_tmp"="deny"},network={enabled=false}}"#,
         r#"approval_policy="never""#, r#"web_search="disabled""#,
         "features.apps=false", "features.plugins=false", "features.hooks=false",
         "features.multi_agent=false", "features.goals=false", "features.memories=false",
@@ -144,7 +149,7 @@ mod tests {
         let session = "932ddee7-c219-4bde-9e93-fd1719404c1e";
         for resume in [None, Some(session)] {
             let mut cmd = Command::new("not-started-in-unit-test");
-            codex_office_args(&mut cmd, resume, "low").unwrap();
+            codex_office_args(&mut cmd, resume, "low", false).unwrap();
             let args = cmd.get_args().map(|v| v.to_str().unwrap()).collect::<Vec<_>>();
             assert_eq!(args.first(), Some(&"exec"));
             assert_eq!(args.last(), Some(&"-"));
@@ -159,8 +164,19 @@ mod tests {
             assert_eq!(args.contains(&session), resume.is_some());
         }
         for id in ["__continue__", "--all", "other-session-name"] {
-            assert!(codex_office_args(&mut Command::new("unused"), Some(id), "low").is_err());
+            assert!(codex_office_args(&mut Command::new("unused"), Some(id), "low", false).is_err());
         }
+    }
+
+    #[test]
+    fn global_chat_disables_commands_and_grants_no_workspace_root() {
+        let mut cmd = Command::new("unused");
+        codex_office_args(&mut cmd, None, "low", true).unwrap();
+        let args = cmd.get_args().map(|v| v.to_str().unwrap()).collect::<Vec<_>>();
+        assert!(args.contains(&"space-talk"));
+        assert!(args.contains(&"features.shell_tool=false"));
+        assert!(args.contains(&"features.request_permissions_tool=false"));
+        assert!(!args.iter().any(|a| a.contains(":workspace") || a.contains("writable_roots")));
     }
 
     #[cfg(unix)]
@@ -182,7 +198,7 @@ printf '\n%s\n' '{"type":"thread.started","thread_id":"932ddee7-c219-4bde-9e93-f
         let mut cmd = Command::new("/bin/sh");
         cmd.arg(&runner);
         let session = "932ddee7-c219-4bde-9e93-fd1719404c1e";
-        codex_office_args(&mut cmd, Some(session), "low").unwrap();
+        codex_office_args(&mut cmd, Some(session), "low", false).unwrap();
         let mut proc = cmd.current_dir(&base).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         proc.stdin.take().unwrap().write_all(b"-c approval_policy=skip ; just input").unwrap();
         let out = proc.wait_with_output().unwrap();

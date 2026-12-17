@@ -4,7 +4,7 @@ import { allowsDirect, type Provider } from './providers';
 export type OfficeState = 'queued' | 'running' | 'done' | 'error' | 'stopped' | 'interrupted' | 'review';
 export interface OfficeRun {
   id: string;
-  project: string;
+  project: string | null; // A real stored space ID, or no space.
   title: string;
   request: string;
   provider: Provider | null; // Review-only turns can exist without an engine.
@@ -27,7 +27,14 @@ export interface OfficeTurn {
   /** A status question is answered from local records, without invoking a worker. */
   summary?: string;
 }
-export interface OfficePlanItem { project?: string; request: string; review: boolean }
+export const GENERAL_SCOPE = '@general' as const;
+export interface OfficePlanItem {
+  project?: string;
+  /** No ID is never inferred as a new space. Creation is explicit. */
+  mode: 'space' | 'create' | 'conversation';
+  request: string;
+  review: boolean;
+}
 export interface OfficePlan {
   items: OfficePlanItem[];
   /** No execution before the person resolves conflicting scopes. */
@@ -54,9 +61,13 @@ const rxEscape = (s: string) => s.replace(/[|\\{}()[\]^$+*?.-]/g, '\\$&');
 export function officePlan(text: string, projects: Project[], selection?: string | null, previous?: string): OfficePlan {
   const input = text.trim().normalize('NFC');
   const fail = (issue: OfficePlan['issue']): OfficePlan => ({ items: [], issue });
-  if (selection === null || !projects.length) return { items: [{ request: input, review: needsReview(input) }] };
+  const item = (mode: OfficePlanItem['mode'], project?: string): OfficePlan => ({
+    items: [{ mode, project, request: input, review: mode !== 'conversation' && needsReview(input) }],
+  });
+  if (selection === GENERAL_SCOPE) return item('conversation');
+  if (selection === null) return item('create');
   if (selection) return projects.some(p => p.id === selection)
-    ? { items: [{ project: selection, request: input, review: needsReview(input) }] }
+    ? item('space', selection)
     : fail('project-needed');
   const aliases = projects.map(p => ({ project: p.id, name: normalized(p.name) })).filter(p => !!p.name)
     .sort((a, b) => b.name.length - a.name.length);
@@ -82,9 +93,10 @@ export function officePlan(text: string, projects: Project[], selection?: string
       }
     }
     const ids = [...new Set(mentions.map(m => m.project))];
-    if (ids.length > 1) return fail('ambiguous');
-    if (!ids.length && /^@\S/u.test(label)) return fail('project-needed');
-    if (ids[0]) current = ids[0];
+    const contextual = mentions.filter(m => m.start === 0 || label[m.start] === '@');
+    if (contextual.length && ids.length > 1) return fail('ambiguous');
+    if (!contextual.length && /^@\S/u.test(label)) return fail('project-needed');
+    if (contextual[0]) current = contextual[0].project;
     if (!current) { preamble.push(clause); continue; }
     if (preamble.length && currentProjects.size) return fail('ambiguous');
     currentProjects.add(current);
@@ -94,13 +106,12 @@ export function officePlan(text: string, projects: Project[], selection?: string
     if (item) {
       item.request += '\n' + wholeClause;
       item.review ||= needsReview(wholeClause);
-    } else items.push({ project: current, request: wholeClause, review: needsReview(wholeClause) });
+    } else items.push({ mode: 'space', project: current, request: wholeClause, review: needsReview(wholeClause) });
   }
   if (!items.length) {
     const linked = previous && /^(?:아까|방금|이어서|그거|그것|그 작업|계속|한 번 더)(?:$|[^\p{L}\p{N}])/u.test(input)
       ? projects.find(p => p.id === previous) : undefined;
-    const target = linked ?? (projects.length === 1 ? projects[0] : undefined);
-    return target ? { items: [{ project: target.id, request: input, review: needsReview(input) }] } : fail('project-needed');
+    return linked ? item('space', linked.id) : item('conversation');
   }
   if (items.length > 6) return fail('too-many');
   return { items };
@@ -109,7 +120,7 @@ export function officePlan(text: string, projects: Project[], selection?: string
 export function lastOfficeScope(turns: OfficeTurn[] = []): string | undefined {
   const latest = turns.findLast(t => !!t.runs.length);
   const ids = new Set(latest?.runs.map(r => r.project));
-  return ids.size === 1 ? [...ids][0] : undefined;
+  return ids.size === 1 ? ([...ids][0] ?? undefined) : undefined;
 }
 
 export function asksForOfficeStatus(text: string) {
@@ -118,7 +129,7 @@ export function asksForOfficeStatus(text: string) {
 
 export function summarizeOffice(turns: OfficeTurn[] = []) {
   const byProject = new Map<string, OfficeRun>();
-  for (const turn of turns) for (const run of turn.runs) byProject.set(run.project, run);
+  for (const turn of turns) for (const run of turn.runs) if (run.project !== null) byProject.set(run.project, run);
   if (!byProject.size) return '아직 맡은 작업이 없어요.';
   const latest = [...byProject.values()].slice(-12);
   return latest.map(r => r.title + ' · ' + officeStatus[r.state]).join('\n');
@@ -133,7 +144,8 @@ export function canReadOffice(value: unknown): value is OfficeTurn[] {
   return value.every(t => t && str(t.id) && unique(turns, t.id) && str(t.text) && str(t.at)
     && optional(t.summary) && Array.isArray(t.runs)
     && (t.runs.length > 0 || typeof t.summary === 'string' && t.summary.trim().length > 0) && t.runs.every((r: OfficeRun) => r && str(r.id)
-    && unique(runs, r.id) && str(r.project) && str(r.title) && str(r.request) && str(r.at)
+    && unique(runs, r.id) && (r.project === null || str(r.project) && !!r.project) && str(r.title) && str(r.request) && str(r.at)
+    && (r.project !== null || !r.files?.length)
     && Object.hasOwn(officeStatus, r.state) && (allowsDirect(r.provider) || (r.provider === null && r.reviewOnly === true
       && (r.state === 'review' || r.state === 'stopped') && !r.execution && !r.session))
     && optional(r.answer) && optional(r.note) && optional(r.session) && optional(r.execution)

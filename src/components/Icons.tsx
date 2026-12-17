@@ -29,3 +29,5 @@ export const ScreenIcon = () => svg(<><rect x="2" y="4" width="20" height="14" r
 export const MessageIcon = () => svg(<path d="M19 4a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z" />);
 export const ShieldIcon = () => svg(<path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5ZM8.8 11.7l2.2 2.2 4.5-4.8" />);
 export const StopIcon = () => svg(<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none" />);
+
+export const UsageIcon = () => svg(<path d="M6 18v-4m6 4v-8m6 8V6" />);

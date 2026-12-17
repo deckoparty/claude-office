@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Project } from '../types';
-import { canReadOffice, officePlan, recoverOffice, rootsOverlap, type OfficeTurn } from './officeRuns';
+import { GENERAL_SCOPE, canReadOffice, officePlan, recoverOffice, rootsOverlap, type OfficeTurn } from './officeRuns';
 
 const project = (id: string, name: string): Project => ({ id, name } as Project);
 const projects = [project('a', '트윌룸'), project('b', '덱코'), project('c', '덱코랜드')];
@@ -16,18 +16,22 @@ describe('main conversation routes through registered project IDs', () => {
     expect(officePlan('@없는프로젝트 수정', projects).issue).toBe('project-needed');
     expect(officePlan('트윌룸 검수', [...projects, project('d','트윌룸')]).issue).toBe('ambiguous');
     expect(officePlan('트윌룸과 덱코를 서로 비교해 줘.', projects).issue).toBe('ambiguous');
-    expect(officePlan('서버 로그 읽어 줘', projects).issue).toBe('project-needed');
+    expect(officePlan('서버 로그 읽어 줘', projects).items[0]).toMatchObject({ mode: 'conversation' });
   });
   it('allows an explicitly picked scope (or a new session), not a prefixed identity', () => {
     expect(officePlan('수정해 줘', projects, 'a').items[0].project).toBe('a');
     expect(officePlan('수정해 줘', projects, 'a/../b').items).toEqual([]);
-    expect(officePlan('작게 시작해', projects, null).items[0].project).toBeUndefined();
+    expect(officePlan('작게 시작해', projects, null).items[0].mode).toBe('create');
+    expect(officePlan('덱코 화면에 대한 의견이라면?', projects, GENERAL_SCOPE).items[0]).toMatchObject({ mode: 'conversation' });
+    expect(officePlan('나는 덱코를 좋아한다', projects.slice(0, 1)).items[0].mode).toBe('conversation');
+    expect(officePlan('안녕', projects.slice(0, 1)).items[0].mode).toBe('conversation');
+    expect(officePlan('안녕', []).items[0].mode).toBe('conversation');
     expect(officePlan('배포 전 보고', projects, 'a').items[0].review).toBe(true);
   });
   it('links an explicit follow-up only when the previous project is unambiguous', () => {
     expect(officePlan('그거 이어서 봐 줘', projects, undefined, 'a').items[0].project).toBe('a');
-    expect(officePlan('그거 이어서 봐 줘', projects).issue).toBe('project-needed');
-    expect(officePlan('생일 선물을 찾아봐', projects, undefined, 'a').issue).toBe('project-needed');
+    expect(officePlan('그거 이어서 봐 줘', projects).items[0].mode).toBe('conversation');
+    expect(officePlan('생일 선물을 찾아봐', projects, undefined, 'a').items[0].mode).toBe('conversation');
   });
   it('shares the same lock for alias-looking and nested working folders', () => {
     expect(rootsOverlap('C:\\Dev\\Test', 'c:/dev/test/foo/')).toBe(true);

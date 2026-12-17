@@ -1,4 +1,5 @@
 import type { ChatRequest } from './bridge';
+import { decodeUsage } from './usage';
 import { describeTool } from './tools';
 
 type Ev = Record<string, any>;
@@ -28,9 +29,8 @@ export function handleCodex(ev: Ev, req: ChatRequest): string | undefined {
       if (item?.type === 'web_search') req.onTool?.(describeTool('WebSearch', { query: item.query }));
       return;
     case 'turn.completed': {
-      const u = ev.usage ?? {};
-      const cached = u.cached_input_tokens ?? 0;
-      req.onUsage?.({ inputTokens: Math.max(0, (u.input_tokens ?? 0) - cached), outputTokens: u.output_tokens ?? 0, cacheTokens: cached, costUsd: 0 });
+      const usage = decodeUsage('codex', ev.usage);
+      if (usage) req.onUsage?.(usage);
       return;
     }
     case 'turn.failed': return String(ev.error?.message ?? 'Codex 실행 오류');
@@ -68,9 +68,8 @@ export function handleGemini(ev: Ev, req: ChatRequest): string | undefined {
     case 'error': return String(ev.message ?? 'Gemini 실행 오류');
     case 'result': {
       flushGemini(req);
-      const st = ev.stats ?? {};
-      const cached = st.cached ?? 0;
-      req.onUsage?.({ inputTokens: Math.max(0, (st.input_tokens ?? st.input ?? 0) - cached), outputTokens: st.output_tokens ?? 0, cacheTokens: cached, costUsd: 0 });
+      const usage = decodeUsage('gemini', ev.stats);
+      if (usage) req.onUsage?.(usage);
       return ev.status && ev.status !== 'success' ? String(ev.error?.message ?? 'Gemini 실행 오류') : undefined;
     }
   }
