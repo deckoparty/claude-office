@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('validate', 'plan', 'publish')]
+    [ValidateSet('validate', 'plan', 'draft')]
     [string] $Phase
 )
 $ErrorActionPreference = 'Stop'
@@ -69,7 +69,7 @@ $commit = $env:TORU_VERIFIED_SHA
 $runId = $env:TORU_VERIFY_RUN
 $mode = $env:TORU_WINDOWS_RELEASE_MODE
 if ($env:GITHUB_REPOSITORY -ne 'deckoparty/toru' -or $commit -notmatch '^[0-9a-f]{40}$' -or
-    $runId -notmatch '^\d+$' -or $mode -notin @('draft', 'public-unsigned')) {
+    $runId -notmatch '^\d+$' -or $mode -ne 'draft') {
     throw 'Invalid release repository, verified commit, check run or mode.'
 }
 if ((git rev-parse HEAD).Trim() -ne $commit) { throw 'Checkout does not match the verified commit.' }
@@ -114,8 +114,4 @@ if ($LASTEXITCODE -ne 0 -or -not $draft.isDraft -or $draft.targetCommitish -ne $
     $draft.assets.Count -ne 2 -or $filename -notin $draft.assets.name -or 'SHA256SUMS.txt' -notin $draft.assets.name -or
     @($draft.assets | Where-Object size -LE 0).Count -ne 0) {
     throw 'The draft or its files did not match the verified build; nothing was published.'
-}
-if ($mode -eq 'public-unsigned' -and (Test-CurrentVerifiedMain)) {
-    gh release edit $tag --repo deckoparty/toru --draft=false --latest
-    if ($LASTEXITCODE -ne 0) { throw 'Publishing did not succeed; check the draft before retrying.' }
 }

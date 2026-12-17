@@ -3,9 +3,11 @@ import type { ChatMessage, Project } from '../types';
 import type { AgentMood, AgentProfile } from '../lib/persona';
 import { agentName } from '../lib/persona';
 import { Answer } from './Answer';
+import { publicDesignText } from '../lib/designComparison';
 import { ChevronIcon, ClipIcon } from './Icons';
 import { PersonalAgent } from './PersonalAgent';
 import { ProjectMark } from './ProjectMark';
+import './ConversationParts.css';
 
 export const welcomePrompt = '무엇을 맡길까요?';
 export const draftPrompt = (empty: boolean) => empty ? '할 일이나 궁금한 걸 적어 보세요.' : '이어서 말하거나 새 일을 맡겨 보세요';
@@ -40,12 +42,17 @@ export function ConversationUser({ at, children, files }: { at: string; children
   </div>;
 }
 
-export function ConversationAnswer({ text, direct, streaming }: { text: string; direct?: boolean; streaming?: boolean }) {
+export function ConversationAnswer({ text, direct, streaming, after }: { text: string; direct?: boolean; streaming?: boolean; after?: ReactNode }) {
+  const visible = publicDesignText(text);
+  if (!visible && !after) return null;
   return <div className="office-inline-answer" role="group" aria-label="답변">
-    <Answer text={text} summary={streaming} openInOffice={direct === true} />
+    {visible && <Answer text={visible} summary={streaming} openInOffice={direct === true} />}
+    {after}
   </div>;
 }
 
-export function ConversationLatest({ onClick }: { onClick: () => void }) {
-  return <button type="button" className="office-jump" onClick={onClick}>최신 대화로 <ChevronIcon /></button>;
+export function ConversationLatest({ onClick }: { onClick: (byKeyboard: boolean) => void }) {
+  return <div className="conversation-return">
+    <button type="button" className="office-jump" onClick={e => onClick(e.detail === 0)}>최신 대화로 <ChevronIcon /></button>
+  </div>;
 }

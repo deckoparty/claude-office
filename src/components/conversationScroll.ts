@@ -8,3 +8,18 @@ export function rememberConversationPosition(id: string, top: number, follow: bo
   positions.set(id, { top, follow });
   if (positions.size > 96) positions.delete(positions.keys().next().value!);
 }
+
+// Fade just the transcript pixels being scrolled under the fixed presence.
+// A short scroll starts with a short fade; at rest the first message is intact.
+export function conversationFadeDepth(top: number) {
+  return Number.isFinite(top) ? Math.min(34, Math.max(0, Math.round(top))) : 0;
+}
+export function syncConversationFade(viewport: HTMLDivElement) {
+  const depth = conversationFadeDepth(viewport.scrollTop);
+  const value = depth ? depth + 'px' : '';
+  if (viewport.style.getPropertyValue('--conversation-edge') !== value) {
+    if (depth) viewport.style.setProperty('--conversation-edge', value);
+    else viewport.style.removeProperty('--conversation-edge');
+  }
+  viewport.toggleAttribute('data-scrolled', depth > 0);
+}

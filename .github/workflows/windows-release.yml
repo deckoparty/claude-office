@@ -40,10 +40,12 @@ jobs:
         shell: pwsh
         run: |
           $installers = @(Get-ChildItem -LiteralPath src-tauri/target/release/bundle/nsis -Filter '*-setup.exe')
-          if ($installers.Count -ne 1 -or $installers[0].Length -eq 0) { throw 'Expected one Windows NSIS installer.' }
+          if ($installers.Count -ne 1 -or $installers[0].Length -eq 0 -or $installers[0].Name -notlike '*x64-setup.exe') {
+            throw 'Expected one Windows x64 NSIS installer.'
+          }
 
   release:
-    name: Release the verified Windows version
+    name: Draft the verified Windows release
     if: >-
       github.event_name == 'workflow_run' &&
       github.repository == 'deckoparty/toru' &&
@@ -51,7 +53,7 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.conclusion == 'success' &&
-      (vars.TORU_WINDOWS_RELEASE_MODE == 'draft' || vars.TORU_WINDOWS_RELEASE_MODE == 'public-unsigned')
+      vars.TORU_WINDOWS_RELEASE_MODE == 'draft'
     runs-on: windows-2025
     timeout-minutes: 25
     concurrency:
@@ -85,10 +87,10 @@ jobs:
       - name: Build the Windows installer
         if: steps.plan.outputs.eligible == 'true'
         run: npm run tauri -- build --ci --bundles nsis
-      - name: Attach the installer to a draft, then publish only if enabled
+      - name: Attach the installer and checksum to an unpublished draft
         if: steps.plan.outputs.eligible == 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           TORU_PLANNED_VERSION: ${{ steps.plan.outputs.version }}
-        run: ./.github/scripts/windows-release.ps1 -Phase publish
+        run: ./.github/scripts/windows-release.ps1 -Phase draft

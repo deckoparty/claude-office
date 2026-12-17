@@ -1,5 +1,6 @@
 import type { Project } from '../types';
 import type { SpaceIdentity } from './spaceIdentity';
+import type { DesignComparison } from './designComparison';
 import { allowsDirect, type Provider } from './providers';
 
 export type OfficeState = 'queued' | 'running' | 'done' | 'error' | 'stopped' | 'interrupted' | 'review';
@@ -17,6 +18,7 @@ export interface OfficeRun {
   session?: string;
   cursor?: number;
   answer?: string;
+  design?: DesignComparison;
   note?: string;
   retry?: boolean;
   reviewOnly?: boolean;

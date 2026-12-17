@@ -1,4 +1,5 @@
 import type { OfficeData, RateLimit } from '../types';
+import type { DesignReceipt } from './designComparison';
 import { providerName, type EngineId, type Provider } from './providers';
 import { decodeClaudeLimits, decodeUsage, type RunUsage } from './usage';
 import { handleCodex, handleGemini } from './agents';
@@ -107,6 +108,10 @@ export async function saveAttachment(project: string, file: File): Promise<strin
 export async function readDataUrl(project: string, path: string): Promise<string> {
   if (!inTauri) return (await import('./mock')).mockDataUrl(path, project);
   return call('read_data_url', { project, path });
+}
+export async function readDesignImage(projectId: string, path: string, {reported, runFolder, sha256}: { reported?: string; runFolder?: string; sha256?: string }): Promise<DesignReceipt> {
+  if (!inTauri) throw new Error('저장된 시안 파일을 열 수 없어요.');
+  return call('read_design_image', { projectId, path, reported, runFolder, sha256 });
 }
 export async function openUrl(url: string): Promise<void> {
   if (inTauri) await call('open_url', { url });

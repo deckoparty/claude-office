@@ -21,20 +21,20 @@
 }
 .office-presence {
   position: relative; display: grid; justify-items: center; justify-content: center; align-content: start;
-  flex: none; height: 55px; padding-top: 3px; width: 100%; isolation: isolate;
+  flex: none; height: var(--conversation-presence-height); width: 100%; isolation: isolate;
 }
 .office-persona-button {
   display: grid; place-items: center; border: 0; padding: 0; margin: 0; background: transparent;
-  width: 58px; height: 48px; border-radius: 17px; color: var(--dim);
+  width: 50px; height: var(--conversation-presence-height); border-radius: 14px; color: var(--dim);
 }
 .office-persona-button:hover { background: color-mix(in srgb, var(--user) 50%, transparent); }
-.office-persona-button .personal-agent--presence { width: 56px; height: 46px; }
+.office-persona-button .personal-agent--presence { width: 49px; height: 39px; }
 .office-presence[data-home] { height: auto; margin-bottom: 13px; padding-top: 0; }
 .office-presence[data-home] .office-persona-button { width: 98px; height: 77px; }
 .office-presence[data-home] .personal-agent--presence { width: 94px; height: 75px; }
 .office-sr-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .office-start h1 { font-size: clamp(27px, 3.4vw, 35px); font-weight: 660; line-height: 1.19; letter-spacing: -.045em; margin: 0 0 17px; text-align: center; }
-.office-compose { --compose-inset: 24px; width: 100%; max-width: 704px; margin: 0 auto; padding: 8px var(--compose-inset) max(20px, env(safe-area-inset-bottom)); flex: none; }
+.office-compose { --compose-inset: 24px; width: 100%; max-width: var(--conversation-measure); margin: 0 auto; padding: 8px var(--compose-inset) max(20px, env(safe-area-inset-bottom)); flex: none; }
 .office-compose.hero-compose { padding: 0; }
 .office-thread .office-compose .composer {
   --edge-radius: 19px; --action-size: 36px; display: flex; flex-direction: column;
@@ -95,9 +95,10 @@
 .office-preview-title:has(.stage-back) { gap: 4px; }
 .office-preview .progress { height: 100%; min-height: 0; overflow: hidden; border-radius: 15px; border: 1px solid var(--hair); }
 .office-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
-.office-messages { width: min(100%, 704px); margin: 0 auto; padding: 0 24px 22px; }
+.office-messages { width: min(100%, var(--conversation-measure)); margin: 0 auto; padding: 0 24px 22px; }
 .office-desk.with-stage .office-messages { padding-inline: var(--office-gutter); }
 .office-turn { padding-top: 9px; min-width: 0; }
+.office-turn:first-child { padding-top: 5px; }
 .office-turn + .office-turn { margin-top: 27px; }
 .office-user { max-width: 88%; width: fit-content; margin-inline-start: auto; background: var(--accent-mute); white-space: pre-wrap; font-size: 15px;
   line-height: 1.7; padding: 11px 15px; border-radius: 18px 18px 5px 18px; overflow-wrap: anywhere; }
@@ -146,8 +147,6 @@
 .office-detail-actions button { white-space: normal; background: var(--raise); min-height: 32px; padding: 4px 8px; }
 .office-detail-actions .office-primary { color: var(--bg); background: var(--text); border-color: transparent; font-weight: 620; }
 .office-notice { display: flex; align-items: center; gap: 7px; justify-content: space-between; color: var(--err); font-size: 13px; }
-.office-jump { align-self: center; font-size: 12.5px; border-radius: 16px; }
-.office-jump svg { vertical-align: middle; transform: rotate(90deg); }
 .office-detached-empty { color: var(--dim); }
 
 @media (max-width: 855px) {
@@ -163,8 +162,6 @@
   .office-preview-title { padding-inline: 0; }
   .office-preview-title > button[aria-haspopup="dialog"] > span { display: none; }
   .office-preview-title > button[aria-haspopup="dialog"] { min-width: 32px; }
-  .office-presence { height: 48px; padding-top: 1px; }
-  .office-persona-button .personal-agent--presence { width: 51px; height: 43px; }
   .office-presence[data-home] { height: auto; margin-bottom: 13px; }
   .office-presence[data-home] .office-persona-button { width: 84px; height: 65px; }
   .office-presence[data-home] .personal-agent--presence { width: 82px; height: 63px; }
@@ -211,3 +208,9 @@
 .conversation-attachments svg { width: 13px; height: 13px; flex: none; }
 .office-thread .office-inline-answer { font-size: 14.5px; letter-spacing: -.004em; line-height: 1.72; }
 .office-thread .office-inline-answer .answer-actions { margin-top: 4px; color: var(--faint); }
+
+/* The narrow split keeps the control reachable without crowding the title. */
+@media (min-width: 856px) and (max-width: 1080px) {
+  .office-stage-secondary.stage-chat-only { min-width: 36px; }
+  .office-stage-secondary.stage-chat-only > span { display: none; }
+}

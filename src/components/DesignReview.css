@@ -1,0 +1,88 @@
+.design-card {
+  --review-fill: color-mix(in srgb, var(--raise) 66%, var(--bg));
+  max-width: min(100%, 390px); min-height: 58px; margin: 3px 0 4px; padding: 8px 11px 8px 10px;
+  border: 1px solid var(--hair); border-radius: 12px; display: flex; align-items: center; gap: 9px;
+  color: var(--text); background: var(--review-fill); text-align: start; white-space: normal;
+}
+.design-card:hover { border-color: var(--hair-2); background: var(--raise); }
+.design-card > svg { flex: none; color: var(--accent); }
+.design-card > svg:last-child { width: 13px; color: var(--dim); }
+.design-card-caption { min-width: 0; align-self: center; margin-inline-end: auto; line-height: 1.32; }
+.design-card-caption b { display: block; font-size: 13px; font-weight: 650; overflow-wrap: anywhere; }
+.design-card-caption small { display: block; color: var(--dim); font-size: 11px; margin-top: 3px; }
+.design-stage {
+  min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0,1fr) auto; flex: 1;
+  container: design-stage / inline-size; background: var(--sunk);
+  --design-gutter: clamp(13px, 2.2cqi, 26px);
+  isolation: isolate; position: relative;
+}
+.design-stage-head {
+  display: flex; align-items: center; justify-content: space-between; min-width: 0; gap: 12px; min-height: 53px;
+  margin-inline: var(--design-gutter);
+}
+.design-back,.design-secondary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px;
+  padding: 4px 6px; border: 0; border-radius: 8px; background: none; color: var(--dim);
+}
+.design-back:hover,.design-secondary:hover:not(:disabled) { color: var(--text); background: var(--raise); }
+.design-back > svg,.design-secondary > svg { width: 14px; height: 14px; flex: none; }
+.design-head-actions { min-width: 0; display: flex; align-items: center; gap: 8px; }
+.design-expand { padding-inline: 9px; }
+.design-source { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-size: 12px; color: var(--dim); }
+.design-stage-scroll { min-height: 0; overflow: auto; padding: 7px var(--design-gutter) 19px; overscroll-behavior: contain; }
+.design-stage-intro { margin: 10px 0 20px; }
+.design-stage-kind { font-size: 12px; font-weight: 650; color: var(--dim); }
+.design-stage-intro h2 {
+  width: fit-content; overflow-wrap: anywhere; line-height: 1.18; font-size: clamp(27px, 5cqi, 40px);
+  letter-spacing: -.045em; font-weight: 670; margin: 5px 0 0;
+}
+.design-stage-intro h2:focus:not(:focus-visible) { outline: none; }
+.design-grid {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: stretch; gap: clamp(8px, 1.7cqi, 16px);
+  min-width: 0; padding: 0; margin: 0; border: none;
+}
+.design-grid[data-cols="3"] { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.design-option {
+  cursor: pointer; position: relative; min-width: 0; display: flex; flex-direction: column;
+  border: 1px solid var(--hair); border-radius: 13px; background: var(--bg);
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+.design-option:hover { border-color: var(--hair-2); }
+.design-option[data-state=unavailable],.design-option[data-state=loading],.design-option[data-state=decoding] { cursor: default; }
+.design-option[data-selected] { border-color: var(--accent); background: var(--accent-wash); }
+.design-option:has(input:focus-visible) { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
+.design-option input {
+  position: absolute; width: 1px; height: 1px; inset: 0 auto auto 0; padding: 0; margin: 0; opacity: 0;
+}
+.design-image {
+  overflow: hidden; display: grid; place-items: center; background: color-mix(in srgb, var(--raise) 71%, var(--bg));
+  min-width: 0; width: 100%; padding: 8px; aspect-ratio: 1.53; max-height: 390px;
+  min-height: 0; border-radius: 12px 12px 0 0;
+}
+.design-image img { max-height: 100%; max-width: 100%; width: 100%; height: 100%; object-fit: contain; border-radius: 3px; }
+.design-image > span { font-size: 12px; color: var(--dim); text-align: center; }
+.design-option-meta { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: start; gap: 7px; padding: 10px 9px 11px; min-width: 0; }
+.design-option-number { color: var(--faint); font: 600 11px/1.55 var(--mono); }
+.design-option-name b,.design-option-name small { display: block; overflow-wrap: anywhere; line-height: 1.36; }
+.design-option-name b { font-weight: 680; color: var(--text); }
+.design-option-name small { color: var(--dim); margin-top: 4px; font-size: 12px; }
+.design-decision-mark { width: 17px; height: 17px; display: grid; place-items: center; border: 1px solid var(--hair-2); border-radius: 50%; }
+.design-option[data-selected] .design-decision-mark { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.design-saved-chic { grid-column: 2 / -1; color: var(--accent); display: flex; align-items: center; gap: 3px; font-size: 11px; margin-top: 1px; }
+.design-saved-chic svg { width: 12px; height: 12px; }
+.design-stage-tail {
+  min-width: 0; display: flex; align-items: center; gap: 9px; justify-content: space-between;
+  padding: 8px var(--design-gutter) max(11px, env(safe-area-inset-bottom)); background: var(--bg);
+}
+.design-stage-tail > div { min-width: 0; color: var(--dim); font-size: 12px; }
+.design-stage-tail [role=status] { display: inline-flex; align-items: center; gap: 4px; }
+.design-stage-tail [role=status] svg { color: var(--accent); flex: none; }
+.design-stage-tail [role=alert] { color: var(--err); }
+.design-confirm { flex: none; min-height: 44px; border-radius: 10px; }
+.design-confirm:disabled { cursor: default; opacity: .85; background: var(--raise) !important; border-color: var(--hair) !important; color: var(--dim) !important; }
+@container design-stage (width < 560px) {
+  .design-grid,.design-grid[data-cols="3"] { grid-template-columns: minmax(0,1fr); gap: 10px; }
+  .design-image { max-height: 250px; }
+  .design-stage-intro { margin-block: 7px 13px; }
+}
+.drop-stage-live:not([hidden]) { min-height: 0; min-width: 0; display: flex; flex: 1; flex-direction: column; }
