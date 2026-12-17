@@ -1,0 +1,96 @@
+name: Toru Windows release
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/windows-release.yml
+      - .github/scripts/windows-release.ps1
+      - src-tauri/tauri.conf.json
+  workflow_run:
+    workflows: [Toru verification]
+    branches: [main]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  smoke:
+    name: Smoke-build the Windows installer
+    if: github.event_name == 'pull_request'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify version alignment
+        shell: pwsh
+        run: ./.github/scripts/windows-release.ps1 -Phase validate
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build a local Windows installer without uploading it
+        run: npm run tauri -- build --ci --bundles nsis
+      - name: Verify one installer was built
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem -LiteralPath src-tauri/target/release/bundle/nsis -Filter '*-setup.exe')
+          if ($installers.Count -ne 1 -or $installers[0].Length -eq 0 -or $installers[0].Name -notlike '*x64-setup.exe') {
+            throw 'Expected one Windows x64 NSIS installer.'
+          }
+
+  release:
+    name: Draft the verified Windows release
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.repository == 'deckoparty/toru' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      vars.TORU_WINDOWS_RELEASE_MODE == 'draft'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    concurrency:
+      group: toru-windows-release
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+    env:
+      TORU_VERIFIED_SHA: ${{ github.event.workflow_run.head_sha }}
+      TORU_VERIFY_RUN: ${{ github.event.workflow_run.id }}
+      TORU_WINDOWS_RELEASE_MODE: ${{ vars.TORU_WINDOWS_RELEASE_MODE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Check trusted main, version and duplicate releases
+        id: plan
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./.github/scripts/windows-release.ps1 -Phase plan
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.plan.outputs.eligible == 'true'
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        if: steps.plan.outputs.eligible == 'true'
+      - name: Build the Windows installer
+        if: steps.plan.outputs.eligible == 'true'
+        run: npm run tauri -- build --ci --bundles nsis
+      - name: Attach the installer and checksum to an unpublished draft
+        if: steps.plan.outputs.eligible == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TORU_PLANNED_VERSION: ${{ steps.plan.outputs.version }}
+        run: ./.github/scripts/windows-release.ps1 -Phase draft
