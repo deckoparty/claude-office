@@ -1,5 +1,5 @@
 import type { OfficeData, RateLimit } from '../types';
-import type { Provider } from './settings';
+import type { EngineId, Provider } from './providers';
 import { handleCodex, handleGemini } from './agents';
 import { describeTool, type ToolUse } from './tools';
 
@@ -63,7 +63,7 @@ export async function updateSpaceIcon(rgba: number[], png: string): Promise<void
   if (inTauri) await call('set_space_icon', { rgba, png });
 }
 
-export async function agentStatus(provider: Provider): Promise<AgentStatus> {
+export async function agentStatus(provider: EngineId): Promise<AgentStatus> {
   if (!inTauri) return { installed: false, version: '브라우저 미리보기' };
   return call('agent_status', { provider });
 }
@@ -140,9 +140,8 @@ export async function openPath(project?: string): Promise<void> {
 export function handleLine(line: string, req: ChatRequest): string | undefined {
   let ev: Record<string, any>;
   try { ev = JSON.parse(line); } catch { return; }
-  if (req.provider === 'codex') return handleCodex(ev, req);
-  if (req.provider === 'gemini') return handleGemini(ev, req);
-  return handleClaude(ev, req);
+  if (!Object.hasOwn(streamAdapters, req.provider)) return '등록되지 않은 실행기예요.';
+  return streamAdapters[req.provider](ev, req);
 }
 
 function handleClaude(ev: Record<string, any>, req: ChatRequest): string | undefined {
@@ -180,6 +179,10 @@ function handleClaude(ev: Record<string, any>, req: ChatRequest): string | undef
     }
   }
 }
+
+const streamAdapters: Record<Provider, (event: Record<string, any>, req: ChatRequest) => string | undefined> = {
+  claude: handleClaude, codex: handleCodex, gemini: handleGemini,
+};
 
 interface OfficeFeed {
   cursor: number;

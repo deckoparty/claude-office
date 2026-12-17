@@ -10,6 +10,7 @@ interface ComposerProps {
   pendingWork?: boolean;
   placeholder?: string;
   scopeControl?: ReactNode;
+  providerControl?: ReactNode;
   progress?: string;
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
   value: string;
@@ -53,7 +54,7 @@ function Thumbnail({ file }: { file: File }) {
 }
 
 export function Composer({
-  value, onChange, provider, active, stopping, progress, fieldRef, sending, attachments, onFiles, onRemove, onSend, onStop, pendingWork, placeholder, scopeControl,
+  value, onChange, provider, active, stopping, progress, fieldRef, sending, attachments, onFiles, onRemove, onSend, onStop, pendingWork, placeholder, scopeControl, providerControl,
 }: ComposerProps) {
   const picker = useRef<HTMLInputElement>(null);
   const ownField = useRef<HTMLTextAreaElement>(null);
@@ -103,7 +104,7 @@ export function Composer({
           <ClipIcon />
         </button>
         {scopeControl}
-        <span className="composer-state" role="status">{provider}{sending ? ' · 첨부 중' : stopping ? ' · 중지 중' : active ? ' · ' + (progress ?? '작업 중') : ''}</span>
+        <span className="composer-state">{providerControl ?? provider}<span role="status">{sending ? ' · 첨부 중' : stopping ? ' · 중지 중' : active ? ' · ' + (progress ?? '작업 중') : ''}</span></span>
         {!busy && <span className="composer-hint">Shift + Enter 줄바꿈</span>}
         {active ? (
           <button type="button" className="send stop" aria-label="중지" title="중지" disabled={stopping} onClick={onStop}>

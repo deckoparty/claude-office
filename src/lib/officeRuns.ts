@@ -1,5 +1,5 @@
 import type { Project } from '../types';
-import type { Provider } from './settings';
+import { allowsDirect, type Provider } from './providers';
 
 export type OfficeState = 'queued' | 'running' | 'done' | 'error' | 'stopped' | 'interrupted' | 'review';
 export interface OfficeRun {
@@ -134,7 +134,7 @@ export function canReadOffice(value: unknown): value is OfficeTurn[] {
     && optional(t.summary) && Array.isArray(t.runs)
     && (t.runs.length > 0 || typeof t.summary === 'string' && t.summary.trim().length > 0) && t.runs.every((r: OfficeRun) => r && str(r.id)
     && unique(runs, r.id) && str(r.project) && str(r.title) && str(r.request) && str(r.at)
-    && Object.hasOwn(officeStatus, r.state) && ['claude', 'codex', 'gemini'].includes(r.provider)
+    && Object.hasOwn(officeStatus, r.state) && allowsDirect(r.provider)
     && optional(r.answer) && optional(r.note) && optional(r.session) && optional(r.execution)
     && (r.cursor === undefined || (Number.isSafeInteger(r.cursor) && r.cursor >= 0))
     && (r.retry === undefined || typeof r.retry === 'boolean')

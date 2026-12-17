@@ -4,6 +4,12 @@
 
 가운데 작업 화면은 Claude가 지금 만들거나 보고 있는 결과물을 따라간다. 오른쪽에서 대화를 이어가며 작업을 지켜볼 수 있다.
 
+## 실행기
+
+이름과 캐릭터는 실행기와 별개입니다. **메인 대화는 Claude 제한 실행**, 프로젝트 개별 대화는 기존 Claude·Codex·Gemini 어댑터를 사용합니다. 설치 상태 조회는 PATH 파일만 확인하며 명령 실행, 로그인 확인, 계정 변경은 하지 않습니다.
+
+pi는 [공식 RPC](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md), GitHub Copilot은 [CLI JSONL](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference)을 바탕으로 별도 연결을 검토할 수 있습니다. Cursor 역시 실행기 목록에 있지만 설치 감지만 지원합니다. 세 실행기 모두 작업 폴더·도구 제한과 실제 프로토콜을 검증할 때까지 실행 버튼을 열지 않습니다. 설정을 통해 설치 감지, 현재 사용 범위, 연결 준비 중 상태를 구분합니다.
+
 ## 쓰는 흐름
 
 1. **메인 대화** : 앱을 열면 바로 요청을 적을 수 있다. 첫 실행에서 요청을 보내면 별도 세션 양식 없이 작업 폴더가 생긴다. 기존 세션은 상단 기록이나 검색에서 바로 열 수 있다.

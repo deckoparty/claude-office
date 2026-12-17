@@ -4,6 +4,7 @@ import { lastOfficeScope, officePlan, officeStatus } from '../lib/officeRuns';
 import type { Project } from '../types';
 import { useStore } from '../store';
 import { inTauri } from '../lib/bridge';
+import { OFFICE_PROVIDER, providerName } from '../lib/providers';
 import { Answer } from './Answer';
 import { Composer, type Attachment } from './Composer';
 import { Popover } from './Popover';
@@ -22,10 +23,10 @@ const readableTime = (at: string) => {
   return d.toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' });
 };
 
-interface Props { hidden: boolean; overlay: boolean; onLibrary: () => void; onNew: () => void; onPersona: () => void }
+interface Props { hidden: boolean; overlay: boolean; onLibrary: () => void; onNew: () => void; onPersona: () => void; onEngines: () => void }
 interface StageFocus { project: string; task?: string; name: string; returnTo?: HTMLElement }
 
-export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona }: Props) {
+export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEngines }: Props) {
   const turns = useStore(s => s.data.office ?? withoutTurns);
   const projects = useStore(s => s.data.projects);
   const profile = useStore(s => s.settings.persona);
@@ -153,7 +154,8 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona }: Pro
     {saveError && <div className="office-notice" role="alert"><span>기록을 저장하지 못했어요.</span><button onClick={() => void retrySave()}>저장 다시 시도</button></div>}
     {error && <div className="office-notice" role="alert"><span>{error}</span>
       <button type="button" className="iconbtn" aria-label="알림 닫기" onClick={() => setError('')}><CloseIcon /></button></div>}
-    <Composer fieldRef={field} value={text} onChange={s => { setText(s); if (error) setError(''); }} provider={inTauri ? 'Claude' : '브라우저 미리보기'}
+    <Composer fieldRef={field} value={text} onChange={s => { setText(s); if (error) setError(''); }} provider={inTauri ? providerName(OFFICE_PROVIDER) : '브라우저 미리보기'}
+      providerControl={<button className="office-engine-control" type="button" aria-label="실행기 설정" onClick={onEngines}>{inTauri ? providerName(OFFICE_PROVIDER) : '브라우저 미리보기'}<ChevronIcon /></button>}
       active={false} sending={sending} pendingWork={busy} attachments={files} onFiles={add} onRemove={id => setFiles(prev => prev.filter(f => f.id !== id))}
       onSend={() => void submit()} onStop={() => {}} placeholder={empty ? '어떤 작업을 맡길까요? 여러 프로젝트를 한 번에 적어도 돼요.' : '새 일을 맡기거나, 진행 중인 작업에 대해 물어보세요'}
       scopeControl={<button type="button" className="office-scope" aria-label={chosen ? `대상 프로젝트: ${chosen}` : '대상 프로젝트 선택'}

@@ -1,0 +1,38 @@
+.space-settings .engine-settings-head,
+.space-settings .engine-current, .space-settings .engine-option,
+.space-settings .space-store-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0;
+}
+.space-settings .engine-rescan, .space-store-row button {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; min-height: 34px;
+}
+.space-settings .engine-settings .engine-current {
+  background: var(--sunk); border-radius: 9px; padding: 10px 12px; margin: 9px 0 14px;
+}
+.engine-current > div, .space-store-row > div { min-width: 0; display: grid; line-height: 1.42; }
+.engine-current small, .engine-option small, .engine-note, .space-store-row small { color: var(--dim); font-size: 12px; }
+.engine-current > span { font-weight: 610; font-size: 13px; padding: 3px 8px; border-radius: 6px; background: var(--user); }
+.space-settings .engine-settings fieldset { border: 0; min-width: 0; margin: 0; padding: 0; }
+.engine-settings legend { color: var(--dim); font-size: 12px; margin: 0 0 3px; padding: 0; font-weight: 530; }
+.engine-option { min-height: 32px; padding: 3px 8px; border-radius: 6px; }
+label.engine-option { cursor: pointer; }
+label.engine-option span { margin-inline-end: auto; font-size: 13px; }
+.engine-option input { accent-color: var(--accent); margin: 0 1px 0 0; }
+.engine-option[data-selected] { background: var(--user); }
+.engine-option:has(:focus-visible) { outline: 2px solid var(--accent-soft); }
+.engine-upcoming { margin-top: 5px; border-top: 1px solid var(--hair); padding-top: 4px; font-size: 13px; }
+.engine-upcoming .engine-option { min-height: 26px; }
+.engine-note { margin: 6px 0 0; line-height: 1.36; }
+.space-general h5 { font-size: 13px; font-weight: 620; margin: 12px 0 7px; }
+.space-general .opt { margin-top: 4px; }
+.space-storage .space-store-row { min-height: 55px; border-bottom: 1px solid var(--hair); }
+.space-storage .space-store-row button { white-space: normal; flex: none; }
+@media (pointer: coarse) { .space-settings .engine-option { min-height: 44px; } }
+@media (max-width: 390px) {
+  .space-settings .setnav button { min-width: 0; font-size: 12px; }
+  .space-settings .engine-option { gap: 5px; padding-inline: 6px; }
+}
+.shell .modal.space-settings { height: min(492px, calc(100dvh - 36px)); }
+@media (max-width: 490px) {
+  .shell .modal.space-settings { height: min(628px, calc(100dvh - 26px)); }
+}

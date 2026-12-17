@@ -38,7 +38,7 @@ export function UsageBar() {
       <div className="ub-state">
         <i className="ub-dot" />
         {status ? <b title={busy.map((p) => p.name).join(', ')}>{status}</b>
-          : <span>{!inTauri ? '브라우저 미리보기' : me && !me.installed ? `${name} 연결 필요` : `${name} 연결됨`}</span>}
+          : <span>{!inTauri ? '브라우저 미리보기' : me && !me.installed ? `${name} 연결 필요` : `${name} 대기 중`}</span>}
       </div>
       <div className="ub-limits">
         {limits.map((l) => {

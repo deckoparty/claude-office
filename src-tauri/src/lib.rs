@@ -7,10 +7,10 @@ use std::sync::{Arc, Mutex};
 use tauri::ipc::Channel;
 use tauri::{Manager, State};
 mod run_receipts;
+mod engines;
+use engines::{safe_session_id, Engine};
 use run_receipts::{office_id, Feed, Receipts};
 
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
 
 #[derive(Default)]
 struct Runs(Mutex<HashMap<String, ActiveProcess>>);
@@ -34,7 +34,7 @@ impl Drop for Reservation<'_> {
 }
 
 #[derive(Serialize)]
-struct ClaudeStatus {
+struct AgentStatus {
     installed: bool,
     version: String,
 }
@@ -53,24 +53,6 @@ fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let dir = base.join("ClaudeOffice");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)
-}
-
-/// 모델 CLI. Windows 에서 npm 으로 깔린 codex · gemini 는 .cmd 로 실행한다.
-fn agent_cmd(provider: &str) -> Result<Command, String> {
-    let name = match provider {
-        "claude" => "claude",
-        "codex" => if cfg!(windows) { "codex.cmd" } else { "codex" },
-        "gemini" => if cfg!(windows) { "gemini.cmd" } else { "gemini" },
-        other => return Err(format!("알 수 없는 모델: {other}")),
-    };
-    #[cfg(windows)]
-    {
-        let mut c = Command::new(name);
-        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-        Ok(c)
-    }
-    #[cfg(not(windows))]
-    Ok(Command::new(name))
 }
 
 /// 상대 경로만 허용한다 (`..` · 절대 경로 · 드라이브 접두어 거부).
@@ -92,15 +74,9 @@ fn project_dir(app: &tauri::AppHandle, project: &str) -> Result<PathBuf, String>
 }
 
 #[tauri::command]
-fn agent_status(provider: String) -> ClaudeStatus {
-    let Ok(mut cmd) = agent_cmd(&provider) else { return ClaudeStatus { installed: false, version: String::new() } };
-    match cmd.arg("--version").output() {
-        Ok(o) if o.status.success() => ClaudeStatus {
-            installed: true,
-            version: String::from_utf8_lossy(&o.stdout).trim().to_string(),
-        },
-        _ => ClaudeStatus { installed: false, version: String::new() },
-    }
+fn agent_status(provider: String) -> AgentStatus {
+    let installed = Engine::parse(&provider).ok().and_then(Engine::find_on_path).is_some();
+    AgentStatus { installed, version: String::new() }
 }
 
 #[tauri::command]
@@ -347,14 +323,14 @@ fn open_path(app: tauri::AppHandle, project: Option<String>) -> Result<(), Strin
 
 /// An Office job may only execute a persisted, approved local-work receipt; it
 /// cannot turn an assistant response into a path, command, permission, or job.
-fn registered_office_root(app: &tauri::AppHandle, run_id: &str, project: &str) -> Result<PathBuf, String> {
+fn registered_office_root(app: &tauri::AppHandle, run_id: &str, project: &str, provider: &str) -> Result<PathBuf, String> {
     if !office_id(run_id) { return Err("올바르지 않은 요청 번호예요.".into()); }
     let base = data_dir(app)?.canonicalize().map_err(|e| e.to_string())?;
     let state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(base.join("office.json")).map_err(|e| e.to_string())?)
         .map_err(|_| "저장된 요청을 확인할 수 없어요.")?;
     let batch = state["office"].as_array().ok_or("실행할 요청을 찾을 수 없어요.")?;
     let target = batch.iter().filter_map(|turn| turn["runs"].as_array()).flatten().find(|r| {
-        r["execution"].as_str() == Some(run_id) && r["state"] == "running" && r["provider"] == "claude"
+        r["execution"].as_str() == Some(run_id) && r["state"] == "running" && r["provider"].as_str() == Some(provider)
             && r["reviewOnly"].as_bool() != Some(true)
     }).and_then(|r| r["project"].as_str()).ok_or("실행할 요청을 찾을 수 없어요.")?;
     let known = state["projects"].as_array().into_iter().flatten().find(|p| p["id"].as_str() == Some(target))
@@ -362,7 +338,7 @@ fn registered_office_root(app: &tauri::AppHandle, run_id: &str, project: &str) -
     if known != project { return Err("프로젝트 작업 경로가 달라 실행하지 않았어요.".into()); }
     let cwd = project_dir(app, known)?.canonicalize().map_err(|e| e.to_string())?;
     if base.starts_with(&cwd) || cwd.starts_with(&base) && (cwd == base.join("projects") || !cwd.starts_with(base.join("projects"))) {
-        return Err("Claude Office의 저장 폴더 자체는 작업 대상으로 사용할 수 없어요.".into());
+        return Err("스페이스의 저장 폴더 자체는 작업 대상으로 사용할 수 없어요.".into());
     }
     Ok(cwd)
 }
@@ -393,17 +369,18 @@ async fn run_agent(
     on_line: Channel<String>,
 ) -> Result<i32, String> {
     let office = office.unwrap_or(false);
-    if office && provider != "claude" {
-        return Err("메인 대화의 제한 작업은 Claude가 필요해요. 프로젝트 대화에서는 다른 모델도 사용할 수 있어요.".into());
+    let engine = Engine::parse(&provider)?;
+    let mut cmd = engine.command(office)?;
+    if let Some(id) = resume.as_deref().filter(|s| !s.is_empty() && *s != "__continue__") {
+        if !safe_session_id(id) { return Err("저장된 대화 ID가 올바르지 않아요.".into()); }
     }
-    let cwd = if office { registered_office_root(&app, &run_id, &project)? } else {
+    let cwd = if office { registered_office_root(&app, &run_id, &project, &provider)? } else {
         let dir = project_dir(&app, &project)?;
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         dir.canonicalize().map_err(|e| e.to_string())?
     };
     runs.reserve(&run_id, &cwd)?;
     let _reservation = Reservation { runs: &runs, id: &run_id };
-    let mut cmd = agent_cmd(&provider)?;
     let mut prompt = prompt;
     match provider.as_str() {
         "claude" => {

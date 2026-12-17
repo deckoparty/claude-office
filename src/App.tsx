@@ -212,7 +212,7 @@ export default function App() {
       <div className="shell-context" inert={modal ? true : undefined}>
         <TitleBar
           onBack={view !== 'home' ? goHome : undefined}
-          onSettings={() => { setSessions(null); setMenu(null); setProjectSearch(null); setSettings('look'); }}
+          onSettings={() => { setSessions(null); setMenu(null); setProjectSearch(null); setSettings('general'); }}
           navigation={view === 'home' ? <>
             <IconButton label="세션 기록" onClick={goLibrary}><HistoryIcon /></IconButton>
             <button type="button" className="iconbtn" aria-label="프로젝트 검색" title="프로젝트 검색" aria-expanded={!!projectSearch}
@@ -251,7 +251,7 @@ export default function App() {
           </>}
         />
 
-        <OfficeDesk hidden={view !== 'home'} overlay={overlay} onLibrary={goLibrary} onPersona={() => setSettings('agent')} onNew={() => setNewIn(data.sections[0]?.id ?? '')} />
+        <OfficeDesk hidden={view !== 'home'} overlay={overlay} onLibrary={goLibrary} onPersona={() => setSettings('agent')} onEngines={() => setSettings('engines')} onNew={() => setNewIn(data.sections[0]?.id ?? '')} />
         {inWork ? (
           <div className={`app${docked ? ' with-rail' : ''}${phone ? chatOpen ? ' chat-expanded' : ' chat-docked' : ''}`}>
             {docked && sessionList}

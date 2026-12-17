@@ -46,6 +46,7 @@ describe('대화 입력창', () => {
     expect(html).not.toContain('aria-label="보내기"');
     expect(html).not.toMatch(/<textarea[^>]+(disabled|readonly)/i);
     expect(html).toContain('>다음 요청</textarea>');
-    expect(html).toContain('role="status">Claude · 작업 중');
+    expect(html).toContain('Claude');
+    expect(html).toContain('role="status"> · 작업 중');
   });
 });

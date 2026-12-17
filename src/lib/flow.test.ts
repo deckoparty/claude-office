@@ -30,6 +30,7 @@ describe('handleLine', () => {
   const run = () => {
     const log: string[] = [];
     const req = {
+      provider: 'claude',
       onText: (t: string) => log.push(`text:${t}`),
       onTool: (t: { label: string; parent?: string }) => log.push(`tool:${t.label}@${t.parent ?? '-'}`),
       onDelegate: (d: { id: string; description: string }) => log.push(`delegate:${d.id}:${d.description}`),

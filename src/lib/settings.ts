@@ -1,14 +1,8 @@
 import type { RunOptions } from './profiles';
 import { DEFAULT_PROFILE, readAgentProfile, type AgentProfile } from './persona';
 
-export type Provider = 'claude' | 'codex' | 'gemini';
-
-export const PROVIDERS: { id: Provider; name: string; vendor: string; note: string }[] = [
-  { id: 'claude', name: 'Claude', vendor: 'Anthropic', note: '단계 안내, 팀 병렬 작업, 사용량 한도 표시까지 모두 지원합니다.' },
-  { id: 'codex', name: 'Codex', vendor: 'OpenAI', note: '작업 폴더 안에서 파일을 고치고 명령을 실행합니다. 한도와 비용은 표시되지 않습니다.' },
-  { id: 'gemini', name: 'Gemini', vendor: 'Google', note: '파일 수정은 자동으로 허락하고 명령 실행은 막습니다. 한도와 비용은 표시되지 않습니다.' },
-];
-export const providerName = (p: Provider) => PROVIDERS.find((x) => x.id === p)?.name ?? p;
+import { allowsDirect, type Provider } from './providers';
+export { providerName, type Provider } from './providers';
 
 export interface Settings extends RunOptions {
   provider: Provider;
@@ -22,7 +16,7 @@ export function loadSettings(): Settings {
   try {
     const s = { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } as Settings;
     return { team: s.team === true, saver: s.saver !== false,
-      provider: PROVIDERS.some((p) => p.id === s.provider) ? s.provider : DEFAULT_SETTINGS.provider,
+      provider: allowsDirect(s.provider) ? s.provider : DEFAULT_SETTINGS.provider,
       persona: readAgentProfile(s.persona) };
   } catch {
     return DEFAULT_SETTINGS;

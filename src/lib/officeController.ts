@@ -2,9 +2,10 @@ import type { OfficeData, Activity, Project } from '../types';
 import { inTauri, officeReceipt, runChat, saveAttachment } from './bridge';
 import { MAX_OFFICE_PARALLEL, asksForOfficeStatus, lastOfficeScope, needsReview, officePlan, recoverOffice, rootsOverlap, summarizeOffice, type OfficeRun } from './officeRuns';
 import { limitsFor } from './settings';
+import { allowsOffice, OFFICE_PROVIDER, providerName, type Provider } from './providers';
 import type { Settings } from './settings';
 
-type Snapshot = { data: OfficeData; ready: boolean; running: string[]; settings: Settings; claude: boolean };
+type Snapshot = { data: OfficeData; ready: boolean; running: string[]; settings: Settings; installed: (provider: Provider) => boolean };
 interface IO {
   get: () => Snapshot;
   commit: (fn: (data: OfficeData) => void) => void;
@@ -39,6 +40,9 @@ export function createOffice(io: IO) {
 
   async function execute(run: OfficeRun, attach = false) {
     const target = io.get().data.projects.find(p => p.id === run.project);
+    if (!allowsOffice(run.provider)) {
+      patch(run.id, { state: 'error', note: '이 실행기는 메인 대화의 제한 실행에 연결되어 있지 않아요.' }); return;
+    }
     if (!target || !run.execution) {
       patch(run.id, { state: 'error', note: '연결된 프로젝트를 찾을 수 없어요.' }); return;
     }
@@ -60,7 +64,7 @@ export function createOffice(io: IO) {
       }
       const { maxBudget, effort } = limitsFor(io.get().settings);
       await runChat({
-        runId: run.execution, provider: 'claude', project: target.dir,
+        runId: run.execution, provider: run.provider, project: target.dir,
         prompt: (run.retry ? RESUME_GUIDE : '') + run.request + attached,
         allowed: '', tools: 'Read,Glob,Grep,Write,Edit', guide: LOCAL_GUIDE, maxBudget, effort,
         resume: run.session, signal: ac.signal,
@@ -109,7 +113,7 @@ export function createOffice(io: IO) {
           patch(runner.id, { state: 'error', note: '연결된 프로젝트를 찾을 수 없어요.' }); continue;
         }
         if (occupied(target)) continue;
-        const prev = [...all()].reverse().find(r => r.id !== runner.id && r.project === target.id && r.state === 'done' && r.session);
+        const prev = [...all()].reverse().find(r => r.id !== runner.id && r.project === target.id && r.state === 'done' && r.provider === runner.provider && r.session);
         const started: OfficeRun = { ...runner, state: 'running', execution: io.issue('office'), cursor: 0,
           session: runner.session ?? prev?.session, note: undefined, ...(runner.retry ? { answer: undefined } : {}) };
         patch(runner.id, started);
@@ -154,8 +158,8 @@ export function createOffice(io: IO) {
       if (attachments.length > 10 || attachments.some(f => f.size > 25 * 1024 * 1024)) {
         throw new Error('첨부는 한 번에 10개, 파일당 25MB까지 가능해요.');
       }
-      if (inTauri && !io.get().claude && plan.items.some(i => !i.review)) {
-        throw new Error('Claude가 연결되어 있지 않아요. 설정에서 실행기를 확인해 주세요.');
+      if (inTauri && !io.get().installed(OFFICE_PROVIDER) && plan.items.some(i => !i.review)) {
+        throw new Error(providerName(OFFICE_PROVIDER) + '를 찾을 수 없어요. 설정에서 설치 상태를 확인해 주세요.');
       }
       submitting = true;
       try {
@@ -166,7 +170,7 @@ export function createOffice(io: IO) {
           const files = [];
           for (const file of attachments) files.push({ name: file.name, path: await saveAttachment(target.dir, file) });
           runs.push({ id: io.issue('task'), project: target.id, title: target.name, request: item.request,
-            at: time(), provider: 'claude', state: item.review ? 'review' : 'queued', reviewOnly: item.review,
+            at: time(), provider: OFFICE_PROVIDER, state: item.review ? 'review' : 'queued', reviewOnly: item.review,
             files: files.length ? files : undefined });
         }
         if (runs.some(r => !io.get().data.projects.some(p => p.id === r.project))) throw new Error('작업을 보내는 동안 프로젝트가 바뀌었어요.');
@@ -204,8 +208,8 @@ export function createOffice(io: IO) {
           if (alive) { patch(id, { state: 'running', note: undefined }); void execute(r, true); return; }
         } catch { patch(id, { note: '이전 실행 상태를 확인할 수 없어 새 작업을 시작하지 않았어요.' }); return; }
       }
-      if (inTauri && !io.get().claude) {
-        patch(id, { note: 'Claude가 연결되어 있지 않아요. 설정에서 실행기를 확인해 주세요.' }); return;
+      if (!allowsOffice(r.provider) || (inTauri && !io.get().installed(r.provider))) {
+        patch(id, { note: providerName(r.provider) + '를 사용할 수 없어요. 설정에서 실행기를 확인해 주세요.' }); return;
       }
       patch(id, { state: 'queued', note: undefined, retry: Boolean(r.execution) });
       pump();

@@ -2,7 +2,8 @@ import { create } from 'zustand';
 import type { Activity, AskField, OfficeData, Phase, Project, RateLimit, SavedChat, Section, StaffState } from './types';
 import { agentStatus, browserInfo, ensureProjectDir, loadData, runChat, saveData, type AgentStatus } from './lib/bridge';
 import { ALLOWED, TOOLS, buildGuide, kickoffPrompt, roleForPhase, roleFromDescription, rolesOf, type RunOptions } from './lib/profiles';
-import { PROVIDERS, limitsFor, loadSettings, saveSettings, type Provider, type Settings } from './lib/settings';
+import { limitsFor, loadSettings, saveSettings, type Settings } from './lib/settings';
+import { ENGINES, type EngineId } from './lib/providers';
 import { createOffice } from './lib/officeController';
 import { canReadOffice } from './lib/officeRuns';
 
@@ -127,7 +128,8 @@ interface Store {
   loadError: boolean;
   data: OfficeData;
   /** 모델별 설치 상태 (아직 확인 전이면 키가 없다) */
-  agents: Partial<Record<Provider, AgentStatus>>;
+  agents: Partial<Record<EngineId, AgentStatus>>;
+  refreshAgents: () => Promise<void>;
   rateLimits: Record<string, RateLimit>;
   /** Claude 가 앱 안 브라우저에 붙는 포트 (0 이면 없음) */
   cdpPort: number;
@@ -201,7 +203,7 @@ export const useStore = create<Store>((set, get) => {
   const staffOf = (p: Project, who: string) => (p.staff[who] ??= idle());
 
   const office = createOffice({
-    get: () => ({ ...get(), claude: !!get().agents.claude?.installed }),
+    get: () => ({ ...get(), installed: id => !!get().agents[id]?.installed }),
     commit, persist, issue: uid, log: act,
     parse: raw => parseMarkers(raw).text,
     create: (request) => get().createSession({
@@ -220,6 +222,10 @@ export const useStore = create<Store>((set, get) => {
 
   let opening: Promise<void> | undefined;
 
+  const discoverEngines = async () => Object.fromEntries(await Promise.all(
+    ENGINES.map(async ({ id }) => [id, await agentStatus(id).catch(() => ({ installed: false, version: '' }))] as const),
+  ));
+
   async function loadOffice() {
     let data: OfficeData | null;
     try {
@@ -230,14 +236,11 @@ export const useStore = create<Store>((set, get) => {
       set({ ready: false, loadError: true });
       return; // 읽지 못한 원본에는 절대로 기본값을 쓰지 않는다.
     }
-    const none: AgentStatus = { installed: false, version: '' };
-    const [info, ...found] = await Promise.all([
-      browserInfo().catch(() => ({ port: 0 })), ...PROVIDERS.map(p => agentStatus(p.id).catch(() => none)),
-    ]);
+    const [info, detected] = await Promise.all([browserInfo().catch(() => ({ port: 0 })), discoverEngines()]);
     const rejoin = data ? await office.recover(data) : [];
     set({
       data: data ?? get().data, ready: true, loadError: false,
-      agents: Object.fromEntries(PROVIDERS.map((p, i) => [p.id, found[i]])), cdpPort: info.port,
+      agents: detected, cdpPort: info.port,
     });
     if (!data || data.office) commit(() => {}); // Never rewrite unreadable data.
     office.reattach(rejoin);
@@ -252,6 +255,7 @@ export const useStore = create<Store>((set, get) => {
     view: 'home',
     activeId: null,
     agents: {},
+    refreshAgents: async () => set({ agents: await discoverEngines() }),
     cdpPort: 0,
     browserFocus: 0,
     focusBrowser: () => set({ browserFocus: get().browserFocus + 1 }),
