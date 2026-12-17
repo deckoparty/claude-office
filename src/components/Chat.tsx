@@ -1,13 +1,14 @@
 import { pulseColors } from '../lib/pulseColor';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useStore } from '../store';
 import type { Project, SavedChat } from '../types';
 import { conversationEngine, providerName } from '../lib/providers';
 import { EnginePicker } from './EngineSettings';
 import { inTauri, saveAttachment } from '../lib/bridge';
-import { Answer } from './Answer';
-import { ChevronIcon, ClipIcon, CloseIcon, HistoryIcon, PlusIcon, TrashIcon } from './Icons';
+import { ChevronIcon, CloseIcon, HistoryIcon, PlusIcon, ScreenIcon, TrashIcon } from './Icons';
 import { Composer, type Attachment } from './Composer';
+import { ConversationAnswer, ConversationLatest, ConversationPresence, ConversationScope, ConversationUser, atNewest, draftPrompt, welcomePrompt } from './ConversationParts';
+import { getConversationPosition, rememberConversationPosition } from './conversationScroll';
 import { Confirm } from './Confirm';
 import { Popover } from './Popover';
 import { clearDraft, currentDraftId, draftId, readDraft, updateDraft, useDraft } from './chatDrafts';
@@ -60,9 +61,12 @@ function ChatList({ project, anchor, close, remove, select, busy }: {
 
 interface ChatProps {
   project: Project;
-  expanded?: boolean;
+  hidden: boolean;
+  stageOpen: boolean;
   focusOnOpen?: boolean;
-  onExpand?: () => void;
+  stageToggleRef: RefObject<HTMLButtonElement | null>;
+  onStageToggle: () => void;
+  onPersona: () => void;
   onEngineOverlay?: (open: boolean) => void;
   onEngineSettings?: () => void;
 }
@@ -71,7 +75,7 @@ export function Chat(props: ChatProps) {
   return <Conversation key={props.project.id} {...props} />;
 }
 
-function Conversation({ project, expanded, focusOnOpen, onExpand, onEngineOverlay, onEngineSettings }: ChatProps) {
+function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef, onStageToggle, onPersona, onEngineOverlay, onEngineSettings }: ChatProps) {
   const { send, stop, running, settings, newChat, openChat, deleteChat } = useStore();
   const id = currentDraftId(project);
   const { text, pending, sending, notice } = useDraft(id);
@@ -96,6 +100,7 @@ function Conversation({ project, expanded, focusOnOpen, onExpand, onEngineOverla
   const busy = active || sending;
   const viewport = useRef<HTMLDivElement>(null);
   const following = useRef(true);
+  const lastUserSeen = useRef<string | undefined>(undefined);
   const [away, setAway] = useState(false);
   const last = project.messages.at(-1);
   const latest = () => {
@@ -105,12 +110,23 @@ function Conversation({ project, expanded, focusOnOpen, onExpand, onEngineOverla
     el.scrollTop = el.scrollHeight;
   };
   const lastUser = project.messages.findLast(m => m.role === 'user');
-  useLayoutEffect(latest, [id, lastUser?.id]);
+  useLayoutEffect(() => {
+    if (hidden || !viewport.current) return;
+    const prior = getConversationPosition(id);
+    following.current = prior?.follow ?? true;
+    setAway(!following.current);
+    viewport.current.scrollTop = following.current ? viewport.current.scrollHeight : prior?.top ?? 0;
+    lastUserSeen.current = lastUser?.id;
+  }, [id, hidden]);
+  useLayoutEffect(() => {
+    if (!hidden && lastUserSeen.current !== lastUser?.id) latest();
+    lastUserSeen.current = lastUser?.id;
+  }, [id, hidden, lastUser?.id]);
   useLayoutEffect(() => { if (!active) setStopping(false); }, [active]);
   useLayoutEffect(() => {
     const el = viewport.current!;
     const observer = new ResizeObserver(() => {
-      if (following.current) el.scrollTop = el.scrollHeight;
+      if (following.current && el.clientHeight) el.scrollTop = el.scrollHeight;
     });
     observer.observe(el);
     observer.observe(el.firstElementChild!);
@@ -155,14 +171,10 @@ function Conversation({ project, expanded, focusOnOpen, onExpand, onEngineOverla
     }
   };
   const empty = project.messages.length === 0;
+  const hero = empty && !stageOpen;
   const count = (project.history?.length ?? 0) + (empty ? 0 : 1);
   const interruption = busy ? undefined : lastInterruption(project);
   const closeList = () => { setList(false); listBtn.current?.focus(); };
-  const collapsed = !!onExpand && !expanded;
-  const [seen, setSeen] = useState(active ? undefined : last?.id);
-  useLayoutEffect(() => {
-    if (!collapsed && !active) setSeen(last?.id);
-  }, [collapsed, active, last?.id]);
   useEffect(() => {
     if (!removing) return;
     const cancel = (e: KeyboardEvent) => {
@@ -181,20 +193,15 @@ function Conversation({ project, expanded, focusOnOpen, onExpand, onEngineOverla
     field.current?.focus();
   };
   return (
-    <section className={`chat ${over ? 'dropping' : ''}`} aria-label="대화"
+    <section className={`chat office-thread direct-chat${hero ? ' direct-welcome' : ''}${over ? ' dropping' : ''}`} hidden={hidden} aria-label="대화"
       onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(!sending); } }}
       onDragLeave={e => { if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setOver(false); }}
       onDrop={e => { e.preventDefault(); setOver(false); add([...e.dataTransfer.files]); }}
     >
-      <header className="panehead">
-        {onExpand ? (
-          <button className="expand-chat" aria-label={expanded ? '작업 화면으로' : '대화 보기'} aria-expanded={expanded} aria-controls="transcript" onClick={onExpand}>
-            <ChevronIcon />{expanded ? '작업 화면으로' : '대화 보기'}
-            {collapsed && !busy && <span className="fold-status" role="status">
-              {interruption === 'stopped' ? '중지됨' : interruption === 'failed' ? '오류 확인' : last?.role === 'assistant' && last.id !== seen ? '새 답변' : ''}
-            </span>}
-          </button>
-        ) : <b>대화</b>}
+      <header className="direct-chat-head">
+        <button ref={stageToggleRef} type="button" className="office-task-action" aria-expanded={stageOpen} onClick={onStageToggle}>
+          <ScreenIcon />{stageOpen ? '작업 닫기' : '작업 보기'}
+        </button>
         <span className="panetools">
           <button ref={listBtn} className="iconbtn" aria-label={`대화 목록 (${count})`} aria-expanded={list} title="대화 목록"
             disabled={sending} onClick={() => setList(v => !v)}><HistoryIcon /></button>
@@ -203,39 +210,36 @@ function Conversation({ project, expanded, focusOnOpen, onExpand, onEngineOverla
         </span>
       </header>
       {list && listBtn.current && <ChatList project={project} busy={busy} anchor={listBtn.current} close={closeList}
-        select={chatId => { openChat(project.id, chatId); closeList(); if (collapsed) onExpand(); }}
+        select={chatId => { openChat(project.id, chatId); closeList(); }}
         remove={chat => { closeList(); setRemoving(chat); }} />}
       {removing && <Confirm ask={{
         message: `‘${removing.title}’ 대화와 작성 중인 초안을 삭제할까요? 이 작업은 되돌릴 수 없어요.`,
         yes: '대화 삭제',
         onYes: () => { if (!busy) deleteChat(project.id, removing.id); },
       }} close={() => { setRemoving(null); listBtn.current?.focus(); }} />}
-      <div id="transcript" className="msgs" ref={viewport} role="log" aria-label="메시지" aria-live="polite" aria-relevant="additions"
+      <div className="direct-conversation">
+      <ConversationPresence profile={settings.persona} mood={active ? 'working' : interruption ? 'attention' : 'rest'}
+        hero={hero} status={active ? '작업 중' : interruption ? '확인할 일 있음' : undefined} settings={onPersona} />
+      {empty && <h2 className="direct-welcome-title">{welcomePrompt}</h2>}
+      <div id="transcript" className="msgs" hidden={empty} ref={viewport} role="log" aria-label="대화 기록" aria-live="polite" aria-relevant="additions"
         onScroll={({ currentTarget: el }) => {
           if (!el.clientHeight) return;
-          following.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
+          following.current = atNewest(el);
+          rememberConversationPosition(id, el.scrollTop, following.current);
           setAway(!following.current);
         }}>
         <div className="thread">
-          {empty && <div className="empty">
-            <strong>{project.history?.length ? '새 대화' : project.name}</strong>
-            {!!project.history?.length && <p>이 방울의 파일은 그대로 남아요.</p>}
-            {!!project.history?.length && <button onClick={() => setList(true)}>지난 대화 보기<ChevronIcon /></button>}
-          </div>}
           {project.messages.map(m => {
             const failure = failureReply(project, m);
+            if (m.role === 'user') return <ConversationUser key={m.id} at={m.at} files={m.files}>{m.text}</ConversationUser>;
             return (
-            <div key={m.id} className={`msg ${m.role}`} role="group" aria-label={m.role === 'user' ? '내 메시지' : '답변'}>
-              {m.role === 'user' ? m.text : failure
-                ? <p className="failure" role={m === last ? 'alert' : undefined}>{failure}</p>
-                : <Answer text={m.text} summary={active && m === last} />}
-              {!!m.files?.length && <div className="msgfiles">{m.files.map(f => <span key={f.path} className="filechip" title={f.path}><ClipIcon />{f.name}</span>)}</div>}
-            </div>
+              failure ? <p key={m.id} className="office-run-note" role={m === last ? 'alert' : undefined}>{failure}</p>
+                : <ConversationAnswer key={m.id} text={m.text} streaming={active && m === last} direct />
           ); })}
           {interruption && <div className="chat-interrupted" role="status">
             <span>{interruption === 'stopped' ? '작업을 중지했어요.' : '요청을 완료하지 못했어요.'}</span>
             {draftEmpty && (interruption === 'stopped' || (lastUser && !lastUser.files?.length && !lastUser.text.includes('••••'))) &&
-              <button onClick={recover}>{interruption === 'stopped' ? '이어서 요청 작성' : '요청 수정'}</button>}
+              <button className="office-task-action" onClick={recover}>{interruption === 'stopped' ? '이어서 요청 작성' : '요청 다시 작성'}</button>}
           </div>}
           {!busy && !interruption && project.suggestions.length > 0 && (
             <div className="suggest" role="group" aria-label="추천 요청">
@@ -246,10 +250,10 @@ function Conversation({ project, expanded, focusOnOpen, onExpand, onEngineOverla
           )}
         </div>
       </div>
-      {away && <button className="jump" onClick={latest}>최신 메시지로<ChevronIcon /></button>}
-      {notice && <div className="notice" role="alert"><span>{notice}</span>
-        <button className="iconbtn" aria-label="알림 닫기" onClick={() => updateDraft(id, { notice: '' })}><CloseIcon /></button>
-      </div>}
+      {!empty && away && <ConversationLatest onClick={latest} />}
+      <div className={'office-compose' + (hero ? ' hero-compose' : '')}>
+      {notice && <div className="office-notice" role="alert"><span>{notice}</span>
+        <button className="iconbtn" aria-label="알림 닫기" onClick={() => updateDraft(id, { notice: '' })}><CloseIcon /></button></div>}
       <Composer
         fieldRef={field}
         value={text}
@@ -259,6 +263,8 @@ function Conversation({ project, expanded, focusOnOpen, onExpand, onEngineOverla
         progress={active ? '응답 작성 중' : undefined}
         stopping={stopping}
         sending={sending}
+        placeholder={draftPrompt(empty)}
+        scopeControl={<ConversationScope project={project} />}
         provider="엔진" providerControl={<EnginePicker project={project} direct onOpen={onEngineOverlay} onSettings={onEngineSettings} />}
         attachments={pending}
         onFiles={add}
@@ -266,6 +272,8 @@ function Conversation({ project, expanded, focusOnOpen, onExpand, onEngineOverla
         onSend={submit}
         onStop={() => { setStopping(true); stop(project.id); }}
       />
+      </div>
+      </div>
     </section>
   );
 }

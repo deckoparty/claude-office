@@ -7,28 +7,27 @@ import { useStore } from '../store';
 import { inTauri } from '../lib/bridge';
 import { providerName } from '../lib/providers';
 import { EnginePicker } from './EngineSettings';
-import { Answer } from './Answer';
+import { ConversationAnswer, ConversationLatest, ConversationPresence, ConversationUser, atNewest, draftPrompt, welcomePrompt } from './ConversationParts';
 import { Composer, type Attachment } from './Composer';
 import { Popover } from './Popover';
 import { NewDropMark } from './NewDropAction';
 import { Progress } from './Progress';
 import { ProjectMark } from './ProjectMark';
 import { readSpaceIdentity, type SpaceIdentitySource } from '../lib/spaceIdentity';
-import { PersonalAgent } from './PersonalAgent';
 import { pulseColors } from '../lib/pulseColor';
-import { agentName, type AgentMood } from '../lib/persona';
+import type { AgentMood } from '../lib/persona';
 import { BackIcon, ChevronIcon, CloseIcon, FolderLinkIcon, ListIcon, MoreIcon, RefreshIcon, ScreenIcon, SearchIcon, ShieldIcon, StopIcon } from './Icons';
 import './OfficeDesk.css';
 
 const withoutTurns: OfficeTurn[] = [];
-const hhmm = (at: string) => new Date(at).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
 
 interface Props { hidden: boolean; overlay: boolean; navigatorPinned?: boolean; onDrops: (source: HTMLElement) => void; onNew: () => void; onPersona: () => void; onEngines: () => void }
-interface StageFocus { project: string; task: string; automatic?: boolean; returnTo?: HTMLElement }
+interface StageFocus { project: string; task?: string; direct?: boolean; automatic?: boolean; fromWatch?: boolean; returnTo?: HTMLElement }
 
 export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, onPersona, onEngines }: Props) {
   const turns = useStore(s => s.data.office ?? withoutTurns);
   const projects = useStore(s => s.data.projects);
+  const projectRunning = useStore(s => s.directRunning);
   const byId = useMemo(() => new Map(projects.map(space => [space.id, space])), [projects]);
   const profile = useStore(s => s.settings.persona);
   const [engineOpen, setEngineOpen] = useState(false);
@@ -50,17 +49,21 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
   const scroll = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const stageClose = useRef<HTMLButtonElement>(null);
+  const watchButton = useRef<HTMLButtonElement>(null);
   const moving = useRef(false);
   const suppressed = useRef(new Set<string>());
+  const directSuppressed = useRef(new Set<string>());
   const current = stage && projects.find(p => p.id === stage.project);
   const movingStage = !!stage && !!current;
   const empty = !turns.length && !movingStage;
   const runs = useMemo(() => turns.flatMap(t => t.runs), [turns]);
   const runningTurns = runs.filter(r => r.state === 'running');
-  const busy = runningTurns.length > 0;
+  // A Drop may have been started from its own conversation. Observe that same
+  // real execution from home; do not merge its messages into the main thread.
+  const directProjects = projectRunning.filter(id => byId.has(id));
+  const busy = runningTurns.length > 0 || directProjects.length > 0;
   const hasAttention = turns.some(t => t.runs.some(r => r.state === 'review' || r.state === 'interrupted' || r.state === 'error'));
   const mood: AgentMood = busy ? 'working' : hasAttention ? 'attention' : 'rest';
-  const displayName = agentName(profile);
   const previous = lastOfficeScope(turns);
   const matched = useMemo(() => text.trim() ? officePlan(text, projects, scope, previous) : undefined, [projects, text, scope, previous]);
   const resolved = Array.from(new Set(matched?.items.map(i => i.project).filter(Boolean)));
@@ -95,12 +98,17 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
 
   useEffect(() => {
     if (stage?.automatic && small) { setStage(undefined); setStageList(null); return; }
+    for (const id of directSuppressed.current) if (!directProjects.includes(id)) directSuppressed.current.delete(id);
     if (stage || !roomy || small || hidden || overlay || scopeMenu || engineOpen || taskMenu) return;
     const live = pickLiveRun(turns, new Set(byId.keys()), suppressed.current);
     if (live?.project) setStage({ task: live.id, project: live.project, automatic: true });
+    else {
+      const drop = directProjects.find(id => !directSuppressed.current.has(id));
+      if (drop) setStage({ project:drop, direct:true, automatic:true });
+    }
     // Automatic split never focuses or remounts the composer. Only opting in to
     // a stage on a narrow screen changes focus.
-  }, [stage, roomy, small, hidden, overlay, scopeMenu, engineOpen, taskMenu, turns, byId]);
+  }, [stage, roomy, small, hidden, overlay, scopeMenu, engineOpen, taskMenu, turns, byId, projectRunning]);
   useEffect(() => {
     if (hidden || !matchMedia('(pointer: fine)').matches) return;
     const frame = requestAnimationFrame(() => {
@@ -121,10 +129,12 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
 
   const closeStage = () => {
     const old = stage?.returnTo;
+    const restoreWatch = stage?.fromWatch;
     suppressed.current = new Set(runningTurns.flatMap(run => run.execution ? [run.execution] : []));
+    directSuppressed.current = new Set(directProjects);
     setStageList(null);
     setStage(undefined); setExpanded(false);
-    requestAnimationFrame(() => (old?.isConnected ? old : field.current)?.focus());
+    requestAnimationFrame(() => (old?.isConnected ? old : (restoreWatch && watchButton.current) || field.current)?.focus());
   };
   useEffect(() => {
     if (!movingStage) return;
@@ -136,13 +146,20 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
     };
     document.addEventListener('keydown', key);
     return () => document.removeEventListener('keydown', key);
-  }, [stage, overlay, movingStage, runs]);
+  }, [stage, overlay, movingStage, runs, projectRunning]);
 
   const openStage = (r: OfficeRun, source: HTMLElement) => {
     if (r.project === null || !projects.some(p => p.id === r.project)) return;
     setTaskMenu(undefined);
     setStageList(null);
-    setStage({ task: r.id, project: r.project, returnTo: source });
+    setStage({ task: r.id, project: r.project, fromWatch: source === watchButton.current, returnTo: source });
+    if (narrow.current || expanded) requestAnimationFrame(() => stageClose.current?.focus());
+  };
+  const openDirectStage = (id: string, source: HTMLElement) => {
+    if (!directProjects.includes(id)) return;
+    setStageList(null);
+    setTaskMenu(undefined);
+    setStage({ project:id, direct:true, fromWatch:source === watchButton.current, returnTo:source });
     if (narrow.current || expanded) requestAnimationFrame(() => stageClose.current?.focus());
   };
 
@@ -190,7 +207,7 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
     <Composer fieldRef={field} value={text} onChange={s => { setText(s); if (error) setError(''); }} provider="엔진"
       providerControl={<EnginePicker project={chosenSpace} onOpen={setEngineOpen} onSettings={onEngines} />}
       active={false} sending={sending} pendingWork={busy} pulseTone={pulseColors(profile)} attachments={files} onFiles={add} onRemove={id => setFiles(prev => prev.filter(f => f.id !== id))}
-      onSend={() => void submit()} onStop={() => {}} placeholder={empty ? '할 일이나 궁금한 걸 적어 보세요.' : '이어서 말하거나 새 일을 맡겨 보세요'}
+      onSend={() => void submit()} onStop={() => {}} placeholder={draftPrompt(empty)}
       scopeControl={<button type="button" className="office-scope" data-scoped={!!chosen || undefined} aria-label={chosen ? `대화 대상: ${chosen}` : '방울 선택'}
         title={chosen || undefined} aria-expanded={!!scopeMenu} disabled={sending} onClick={e => { setScopeFilter(''); setScopeMenu(scopeMenu ? null : e.currentTarget); }}>
         {chosenSpace ? <ProjectMark space={chosenSpace} size={17} /> : <span className="office-scope-at" aria-hidden="true">@</span>}<span className="office-scope-label">{chosen || '방울'}</span><ChevronIcon />
@@ -203,30 +220,31 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
     </div>}
   </div>;
 
-  const activeDrops = new Set(runningTurns.flatMap(r => r.project === null ? [] : [r.project])).size;
+  const activeDrops = new Set([...directProjects, ...runningTurns.flatMap(r => r.project === null ? [] : [r.project])]).size;
   const statusLabel = mood === 'working' ? activeDrops > 1 ? `방울 ${activeDrops}개 작업 중` : activeDrops ? '작업 중' : '답변 중'
     : mood === 'attention' ? '확인할 일 있음' : '';
-  const presence = <header className="office-presence" data-home={empty || undefined}>
-        <button type="button" className="office-persona-button" onClick={onPersona}
-          aria-label="내 에이전트 꾸미기" title={displayName + ' 꾸미기'}>
-          <PersonalAgent profile={profile} mood={mood} size="presence" reactive />
-        </button>
-        <span className="office-sr-status" role="status" aria-live="polite">{statusLabel}</span>
-      </header>;
+  const watchable = !movingStage && pickLiveRun(turns, new Set(byId.keys()), new Set());
+  const otherDirect = directProjects.filter(id => id !== current?.id);
+  const switchCount = switchable.length + otherDirect.length;
+  const presence = <ConversationPresence profile={profile} mood={mood} hero={empty} status={statusLabel} settings={onPersona}
+    aside={!movingStage && (watchable || otherDirect.length > 0) && <button ref={watchButton} type="button" className="office-task-action" aria-label="진행 중인 작업 보기"
+      onClick={e => watchable ? openStage(watchable, e.currentTarget) : openDirectStage(otherDirect[0], e.currentTarget)}><ScreenIcon />작업 보기</button>} />;
   return <main hidden={hidden} className={'office-desk' + (movingStage ? ' with-stage' : '') + (chatHidden ? ' stage-full' : '')} aria-label="메인 대화">
     {movingStage && current && <section className="office-preview" aria-label={`${current.name} 작업 화면`}>
       <header className="office-preview-title"><ProjectMark space={current} /><b>{current.name}</b>
-        {switchable.length > 0 && <button type="button" className="office-stage-secondary" aria-label={`다른 진행 작업 ${switchable.length}개`}
+        {switchCount > 0 && <button type="button" className="office-stage-secondary" aria-label={`다른 진행 작업 ${switchCount}개`}
           aria-haspopup="dialog" aria-expanded={!!stageList} onClick={e => setStageList(stageList ? null : e.currentTarget)}><ListIcon /><span>다른 작업</span></button>}
         {stagedRun && (runState === 'running' || runState === 'queued') && <button className="office-stage-secondary" type="button"
           aria-label="이 작업 중지" disabled={stagedRun.note === '중지 중…'} onClick={() => stopOffice(stagedRun.id)}><StopIcon /><span>중지</span></button>}
+        {stage?.direct && directProjects.includes(current.id) && <button className="office-stage-secondary" type="button"
+          aria-label="이 작업 중지" onClick={() => useStore.getState().stop(current.id)}><StopIcon /><span>중지</span></button>}
         {stagedRun && mayResumeStage && <button className="office-stage-secondary" type="button"
           onClick={() => void resumeOffice(stagedRun.id)}><RefreshIcon /><span>{runState === 'error' ? '다시 시도' : '작업 이어가기'}</span></button>}
         {!small && <button type="button" className="iconbtn" onClick={() => setExpanded(v => !v)} aria-label={expanded ? '대화 함께 보기' : '작업 화면 크게 보기'} aria-pressed={expanded}><ScreenIcon /></button>}
         <button ref={stageClose} type="button" className={small ? 'office-stage-secondary stage-back' : 'iconbtn'} aria-label="작업 화면 닫기"
           title={small ? '대화로 돌아가기' : '작업 화면 닫기'} onClick={closeStage}>{small ? <><BackIcon /><span>대화</span></> : <CloseIcon />}</button>
       </header>
-      {stageList && switchable.length > 0 && !overlay && <Popover anchor={stageList} align="right" minWidth={194} adaptive focusWithin
+      {stageList && switchCount > 0 && !overlay && <Popover anchor={stageList} align="right" minWidth={194} adaptive focusWithin
         floating onClose={() => setStageList(null)}>
         <div className="office-task-options" role="dialog" aria-label="다른 진행 작업">
           {switchable.map(r => <button type="button" key={r.id} onClick={() => {
@@ -236,14 +254,19 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
             // disappear as the first completes; keep focus on the stage close.
             requestAnimationFrame(() => { if (!document.activeElement?.closest('.office-preview')) stageClose.current?.focus(); });
           }}><ProjectMark space={identityOf(r,byId)!} size={19} />{r.title}</button>)}
+          {otherDirect.map(id => {
+            const drop = byId.get(id)!;
+            return <button type="button" key={id} onClick={() => { openDirectStage(id, stageList); stageClose.current?.focus(); }}>
+              <ProjectMark space={drop} size={19} />{drop.name}</button>;
+          })}
         </div>
       </Popover>}
-      <Progress project={current} hidden={hidden || overlay || !!scopeMenu || engineOpen || !!taskMenu || !!stageList} run={stagedRun} officeScope />
+      <Progress project={current} hidden={hidden || overlay || !!scopeMenu || engineOpen || !!taskMenu || !!stageList} run={stagedRun} officeScope={!stage?.direct} />
     </section>}
     <section hidden={chatHidden} className={`chat office-thread${empty ? ' fresh' : ''}`} aria-label="메인 대화와 작업">
       {empty ? <div className="office-start">
         {presence}
-        <h1>무엇을 맡길까요?</h1>
+        <h1>{welcomePrompt}</h1>
         {draft}
         {!navigatorPinned && recent.length > 0 && <section className="office-recent" aria-label="최근 방울">
           {recent.map(p => <button type="button" className="office-recent-row" key={p.id} onClick={() => useStore.getState().openSession(p.id)}>
@@ -255,11 +278,11 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
         {presence}
         <div ref={scroll} className="office-scroll" onScroll={e => {
           const el = e.currentTarget;
-          if (el.clientHeight) setUserFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 42);
+          if (el.clientHeight) setUserFollowing(atNewest(el));
         }}>
           <div ref={content} className="office-messages" role="log" aria-label="대화 기록" aria-live="polite" aria-relevant="additions">
             {turns.map(turn => <article key={turn.id} className="office-turn">
-              <div className="office-user" title={hhmm(turn.at)}><TurnText turn={turn} spaces={byId} /></div>
+              <ConversationUser at={turn.at} files={turn.runs.flatMap(run => run.files ?? [])}><TurnText turn={turn} spaces={byId} /></ConversationUser>
               {turn.summary && <p className="office-summary">{turn.summary}</p>}
               <ul className="office-tasks">{turn.runs.map(r => <OfficeTask key={r.id} run={r} space={identityOf(r, byId)}
                 picked={stage?.task === r.id} canPreview={canPreview(r)} onPreview={openStage}
@@ -270,9 +293,9 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
             {!turns.length && <p className="office-detached-empty">현재 작업 화면을 보면서 새 일을 맡길 수 있어요.</p>}
           </div>
         </div>
-        {!userFollowing && <button type="button" className="office-jump" onClick={() => {
+        {!userFollowing && <ConversationLatest onClick={() => {
           if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; setUserFollowing(true);
-        }}>최신 대화로 <ChevronIcon /></button>}
+        }} />}
         {draft}
       </>}
     </section>
@@ -370,7 +393,7 @@ function OfficeTask({ run, space, picked, canPreview, menu, onMenu, onPreview, o
           title="작업 옵션" aria-haspopup="dialog" aria-expanded={!!menu} onClick={e => onMenu(menu ? undefined : e.currentTarget)}><MoreIcon /></button>}
       </div>
     </div>}
-    {run.answer && <div className="office-inline-answer"><Answer text={run.answer} openInOffice={false} /></div>}
+    {run.answer && <ConversationAnswer text={run.answer} streaming={run.state === 'running'} />}
     {!needsReview && !isStopping && safeOfficeNote(run.state, run.note) && <p className="office-run-note"
       role={run.state === 'error' ? 'alert' : undefined}>{safeOfficeNote(run.state, run.note)}</p>}
     {needsReview && review && <div ref={reviewPanel} tabIndex={-1} className="office-review">

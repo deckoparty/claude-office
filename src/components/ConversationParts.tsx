@@ -1,0 +1,51 @@
+import type { ReactNode } from 'react';
+import type { ChatMessage, Project } from '../types';
+import type { AgentMood, AgentProfile } from '../lib/persona';
+import { agentName } from '../lib/persona';
+import { Answer } from './Answer';
+import { ChevronIcon, ClipIcon } from './Icons';
+import { PersonalAgent } from './PersonalAgent';
+import { ProjectMark } from './ProjectMark';
+
+export const welcomePrompt = '무엇을 맡길까요?';
+export const draftPrompt = (empty: boolean) => empty ? '할 일이나 궁금한 걸 적어 보세요.' : '이어서 말하거나 새 일을 맡겨 보세요';
+export const atNewest = (host: HTMLElement) => host.scrollHeight - host.scrollTop - host.clientHeight < 42;
+
+export function ConversationPresence({ profile, mood, hero, status, settings, aside }: {
+  profile: AgentProfile; mood: AgentMood; hero?: boolean; status?: string; settings: () => void; aside?: ReactNode
+}) {
+  return <header className="office-presence" data-home={hero || undefined}>
+    <button type="button" className="office-persona-button" onClick={settings}
+      aria-label="내 에이전트 꾸미기" title={agentName(profile) + ' 꾸미기'}>
+      <PersonalAgent profile={profile} mood={mood} size="presence" reactive />
+    </button>
+    {aside && <div className="conversation-presence-aside">{aside}</div>}
+    <span className="office-sr-status" role="status" aria-live="polite">{status || ''}</span>
+  </header>;
+}
+
+export function ConversationScope({ project }: { project: Project }) {
+  return <span className="office-scope conversation-scope" data-scoped aria-label={`대화 대상: ${project.name}`} title={project.name}>
+    <ProjectMark space={project} size={17} /><span className="office-scope-label">{project.name}</span>
+  </span>;
+}
+
+export function ConversationUser({ at, children, files }: { at: string; children: ReactNode; files?: ChatMessage['files'] }) {
+  const title = new Date(at).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
+  return <div className="office-user" role="group" aria-label="내 메시지" title={title}>
+    {children}
+    {!!files?.length && <div className="conversation-attachments">
+      {files.map((file, i) => <span key={i} title={file.name}><ClipIcon />{file.name}</span>)}
+    </div>}
+  </div>;
+}
+
+export function ConversationAnswer({ text, direct, streaming }: { text: string; direct?: boolean; streaming?: boolean }) {
+  return <div className="office-inline-answer" role="group" aria-label="답변">
+    <Answer text={text} summary={streaming} openInOffice={direct === true} />
+  </div>;
+}
+
+export function ConversationLatest({ onClick }: { onClick: () => void }) {
+  return <button type="button" className="office-jump" onClick={onClick}>최신 대화로 <ChevronIcon /></button>;
+}

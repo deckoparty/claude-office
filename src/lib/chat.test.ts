@@ -4,6 +4,8 @@ const mem = new Map<string, string>();
 vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) });
 
 const { useStore, parseMarkers } = await import('../store');
+const bridge = await import('./bridge');
+const realSend = useStore.getState().send;
 const msg = (id: string, role: 'user' | 'assistant', text: string) => ({ id, role, text, at: '2026-01-01T00:00:00Z' });
 
 const project = () => ({
@@ -14,7 +16,7 @@ const cur = () => useStore.getState().data.projects[0];
 
 beforeEach(() => {
   useStore.setState({
-    view: 'work', activeId: 'a', running: [],
+    view: 'work', activeId: 'a', running: [], directRunning: [], send: realSend,
     data: { version: 3, sections: [{ id: 's', name: 's' }], projects: [project()], today: ['a'], usage: { inputTokens: 0, outputTokens: 0, cacheTokens: 0, costUsd: 0, runs: 0 } },
   });
 });
@@ -31,6 +33,20 @@ describe('정보 요청 표식', () => {
 });
 
 describe('대화 여러 개', () => {
+  it('방울의 실제 실행만 메인 관람 대상으로 노출하고, 완료되면 해제한다', async () => {
+    let finish!: () => void;
+    const bridgeRun = vi.spyOn(bridge, 'runChat').mockImplementation(() => new Promise<void>(ok => { finish = ok; }));
+    try {
+      useStore.setState(s => ({ running: ['other-office'], settings: { ...s.settings, engine:'codex' } }));
+      const sent = useStore.getState().send('a', '이 방울 파일 확인해 줘.');
+      expect(useStore.getState().directRunning).toEqual(['a']);
+      expect(useStore.getState().running).toEqual(['other-office','a']);
+      finish();
+      await sent;
+      expect(useStore.getState().directRunning).toEqual([]);
+      expect(useStore.getState().running).toEqual(['other-office']);
+    } finally { bridgeRun.mockRestore(); }
+  });
   it('새 대화를 열면 지금 대화는 목록에 남고 현재 대화는 비워진다', () => {
     useStore.getState().newChat('a');
     expect(cur().messages).toEqual([]);

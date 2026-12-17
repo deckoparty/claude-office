@@ -199,3 +199,15 @@
 .office-engine-missing { font-size: 11px; color: var(--dim); }
 .office-engine-missing { color: var(--err); }
 @media (max-width: 420px) { .office-engine-missing { display: none; } }
+
+.conversation-scope { cursor: default; height: 29px; padding-inline: 7px; border-radius: 8px; }
+.conversation-scope[data-scoped], .conversation-scope[data-scoped]:hover {
+  background: color-mix(in srgb, var(--accent-wash) 73%, transparent);
+}
+.conversation-presence-aside { position: absolute; inset: 7px clamp(10px, 2vw, 24px) auto auto; }
+.conversation-attachments { display: flex; flex-wrap: wrap; gap: 4px; margin-block-start: 7px; color: var(--dim); }
+.conversation-attachments > span { display: inline-flex; align-items: center; max-width: 100%; overflow-wrap: anywhere; white-space: normal;
+  gap: 4px; padding: 3px 6px; border-radius: 6px; background: var(--raise); font-size: 12px; }
+.conversation-attachments svg { width: 13px; height: 13px; flex: none; }
+.office-thread .office-inline-answer { font-size: 14.5px; letter-spacing: -.004em; line-height: 1.72; }
+.office-thread .office-inline-answer .answer-actions { margin-top: 4px; color: var(--faint); }

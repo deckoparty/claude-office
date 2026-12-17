@@ -150,6 +150,8 @@ interface Store {
   browserFocus: number;
   focusBrowser: () => void;
   running: string[];
+  /** In-process Drop conversation workers; excludes durable Office workers. */
+  directRunning: string[];
   settings: Settings;
   setSettings: (s: Partial<Settings>) => void;
   init: () => Promise<void>;
@@ -291,6 +293,7 @@ export const useStore = create<Store>((set, get) => {
     focusBrowser: () => set({ browserFocus: get().browserFocus + 1 }),
     rateLimits: {},
     running: [],
+    directRunning: [],
     settings: loadSettings(),
     setSettings(p) {
       const next = { ...get().settings, ...p };
@@ -450,7 +453,7 @@ export const useStore = create<Store>((set, get) => {
       const shown = text.trim() || '(파일을 보냈어요)';
       const ac = new AbortController();
       controllers.set(projectId, ac);
-      set({ running: [...get().running, projectId] });
+      set({ running: [...get().running, projectId], directRunning: [...controllers.keys()] });
 
       // 이번 요청의 기록은 같은 req 로 묶는다 (업무일지)
       const req = uid('req');
@@ -524,7 +527,7 @@ export const useStore = create<Store>((set, get) => {
       } finally {
         controllers.delete(projectId);
         patch(projectId, (p) => { for (const s of Object.values(p.staff)) { s.status = 'idle'; s.task = ''; } });
-        set({ running: get().running.filter((x) => x !== projectId) });
+        set({ running: get().running.filter((x) => x !== projectId), directRunning: [...controllers.keys()] });
         office.pump();
       }
     },

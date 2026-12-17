@@ -14,11 +14,12 @@ const label = {
   image: '이미지', document: '문서', code: '코드', unsupported: '파일',
 };
 
-function useStageFiles(project: Project, busy: boolean, inspecting: boolean) {
+function useStageFiles(project: Project, busy: boolean, inspecting: boolean, hidden?: boolean) {
   const [files, setFiles] = useState<FileEntry[]>([]);
   const [failed, setFailed] = useState(false);
   const edit = project.activity.findLast(a => a.tool === 'Write' || a.tool === 'Edit')?.id;
   useEffect(() => {
+    if (hidden) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     async function refresh() {
@@ -34,7 +35,7 @@ function useStageFiles(project: Project, busy: boolean, inspecting: boolean) {
     }
     void refresh();
     return () => { stopped = true; clearTimeout(timer); };
-  }, [project.dir, busy, edit, inspecting]);
+  }, [project.dir, busy, edit, inspecting, hidden]);
   return { files, failed };
 }
 
@@ -134,7 +135,7 @@ export function WorkStage({ project, busy, hidden, journal, officeScope, observa
   const [menu, setMenu] = useState<HTMLButtonElement | null>(null);
   const [pin, setPin] = useState<Surface | null>(null);
   const [showJournal, setShowJournal] = useState(false);
-  const { files, failed } = useStageFiles(project, busy, !!menu);
+  const { files, failed } = useStageFiles(project, busy, !!menu, hidden);
   const navigation = useNavigation(project.id, busy, officeScope);
   const focus = useStore(s => s.browserFocus);
   const previousFocus = useRef(focus);

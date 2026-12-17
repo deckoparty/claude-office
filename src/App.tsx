@@ -17,7 +17,7 @@ import { NewDropAction } from './components/NewDropAction';
 import { Confirm, type Ask } from './components/Confirm';
 import { AskDialog } from './components/AskDialog';
 import { EditableText } from './components/EditableText';
-import { FolderIcon, SpaceListIcon, TrashIcon } from './components/Icons';
+import { BackIcon, FolderIcon, SpaceListIcon, StopIcon, TrashIcon } from './components/Icons';
 import { Popover } from './components/Popover';
 import { TitleBar } from './components/TitleBar';
 import { inTauri, openPath } from './lib/bridge';
@@ -140,9 +140,12 @@ export default function App() {
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const [sessions, setSessions] = useState<HTMLElement | null>(null);
   const [rail, setRail] = useState<boolean | null>(null);
-  const [expanded, setExpanded] = useState(false);
+  const [workIntent, setWorkIntent] = useState<{ project: string; open: boolean; explicit: boolean; dismissed?: string }>();
+  const dropStageToggle = useRef<HTMLButtonElement>(null);
+  const dropStageReturn = useRef<HTMLButtonElement>(null);
   const compact = useNarrow('(width < 1120px)');
-  const phone = useNarrow('(width < 760px)');
+  const stageNarrow = useNarrow('(max-width: 855px)');
+  const stageRoomy = useNarrow('(min-width: 960px)');
   const wideDrop = useNarrow(`(width >= ${DROP_NAV_DOCK_WIDTH}px)`);
   const prevWideDrop = useRef(wideDrop);
   const dropNav = dropNavigatorPresentation(view !== 'library', wideDrop, dropDock, dropOverlay);
@@ -171,7 +174,21 @@ export default function App() {
     requestDropFocus(n => n + 1);
   };
   const focusFreshChat = view === 'work' && !!freshDrop && freshDrop === activeId;
-  const chatOpen = focusFreshChat || (phone && expanded);
+  const selectedWork = view === 'work' ? data.projects.find(p => p.id === activeId) : undefined;
+  const workingDrop = selectedWork && running.includes(selectedWork.id);
+  const workReceipt = workingDrop ? selectedWork.activity.at(-1)?.req ?? 'active' : '';
+  const stageOpen = !!selectedWork && workIntent?.project === selectedWork.id && workIntent.open && (!stageNarrow || workIntent.explicit);
+  const closeDropStage = () => {
+    if (!selectedWork) return;
+    setWorkIntent({ project: selectedWork.id, open: false, explicit: true, dismissed: workReceipt });
+    requestAnimationFrame(() => dropStageToggle.current?.focus({ preventScroll:true }));
+  };
+  const openDropStage = () => {
+    if (!selectedWork) return;
+    setFreshDrop(null);
+    setWorkIntent({ project:selectedWork.id, open:true, explicit:true });
+    if (stageNarrow) requestAnimationFrame(() => dropStageReturn.current?.focus({ preventScroll:true }));
+  };
 
   const systemDark = useNarrow('(prefers-color-scheme: dark)');
   const mode = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
@@ -214,9 +231,31 @@ export default function App() {
     return () => { disposed = true; unlisten?.(); };
   }, []);
 
-  useEffect(() => { setSessions(null); setMenu(null); setExpanded(false); setEngineOverlay(false); }, [activeId, view, compact, phone]);
+  useEffect(() => { setSessions(null); setMenu(null); setEngineOverlay(false); }, [activeId, view, compact]);
   useEffect(() => { if (view !== 'work' || activeId !== freshDrop) setFreshDrop(null); }, [activeId, view, freshDrop]);
-  useEffect(() => { setExpanded(false); }, [browserFocus]);
+  useEffect(() => {
+    if (!stageRoomy || !selectedWork || !workingDrop) return;
+    setWorkIntent(prev => prev?.project === selectedWork.id && (prev.open || prev.dismissed === workReceipt)
+      ? prev : { project:selectedWork.id, open:true, explicit:false });
+  }, [stageRoomy, selectedWork?.id, workingDrop, workReceipt]);
+  const previousBrowserFocus = useRef(browserFocus);
+  useEffect(() => {
+    if (previousBrowserFocus.current !== browserFocus && view === 'work' && activeId) {
+      setWorkIntent({ project:activeId, open:true, explicit:true });
+    }
+    previousBrowserFocus.current = browserFocus;
+  }, [browserFocus, activeId, view]);
+  useEffect(() => {
+    if (!stageOpen) return;
+    const closeStageOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+          document.querySelector('.popover, .overlay') || !document.activeElement?.closest('.app > .center')) return;
+      event.preventDefault();
+      closeDropStage();
+    };
+    document.addEventListener('keydown', closeStageOnEscape);
+    return () => document.removeEventListener('keydown', closeStageOnEscape);
+  }, [stageOpen, activeId, workReceipt]);
   useLayoutEffect(() => {
     if (prevWideDrop.current === wideDrop) return;
     prevWideDrop.current = wideDrop;
@@ -254,7 +293,7 @@ export default function App() {
   const project = data.projects.find((p) => p.id === activeId);
   const sectionName = (id: string) => data.sections.find((s) => s.id === id)?.name ?? '';
   const inWork = view === 'work' && !!project;
-  const docked = !compact && !dropPinned && (rail ?? (!focusFreshChat && today.length > 1));
+  const docked = !compact && !dropPinned && stageOpen && (rail ?? (!focusFreshChat && today.length > 1));
   const panelOpen = docked || !!sessions;
   // Do not interrupt a user dialog with an agent's information prompt.
   const modal = ask ? 'confirm' : newSpace !== null ? 'new' : settings ? 'settings' : inWork && project.ask?.length ? 'information' : null;
@@ -335,15 +374,18 @@ export default function App() {
         <OfficeDesk hidden={view !== 'home'} overlay={overlay} navigatorPinned={dropPinned} onDrops={showDropNav} onPersona={() => setSettings('agent')} onEngines={() => setSettings('engines')} onNew={() => startNew(undefined, 'folder')} />
         <Home hidden={view !== 'library'} headingRef={libraryHeading} searchRef={librarySearch} onNew={startNew} onAsk={setAsk} />
         {inWork ? (
-          <div className={`app${docked ? ' with-rail' : ''}${chatOpen ? ' chat-expanded' : phone ? ' chat-docked' : ''}`}>
+          <div className={`app${docked ? ' with-rail' : ''}${!stageOpen ? ' chat-expanded' : stageNarrow ? ' drop-stage-only' : ''}`}>
             {docked && sessionList}
-            <main className="center" hidden={chatOpen}>
-              <Progress key={project.id} project={project} hidden={chatOpen || overlay} />
+            <main className="center" hidden={!stageOpen} aria-label={`${project.name} 작업 화면`}>
+              {stageOpen && stageNarrow && <header className="drop-stage-navigation">
+                <button ref={dropStageReturn} className="office-stage-secondary stage-back" type="button" onClick={closeDropStage}><BackIcon />대화</button>
+                {workingDrop && <button className="office-stage-secondary" type="button" onClick={() => useStore.getState().stop(project.id)}><StopIcon />이 작업 중지</button>}
+              </header>}
+              <Progress key={project.id} project={project} hidden={!stageOpen || overlay} />
             </main>
-            <Chat project={project} onEngineOverlay={setEngineOverlay} onEngineSettings={() => setSettings('engines')} expanded={chatOpen} focusOnOpen={focusFreshChat && !modal} onExpand={phone || focusFreshChat ? () => {
-              setFreshDrop(null); setExpanded(!chatOpen);
-              if (chatOpen && !phone) requestAnimationFrame(() => document.querySelector<HTMLElement>('.work-stage button')?.focus());
-            } : undefined} />
+            <Chat project={project} onEngineOverlay={setEngineOverlay} onEngineSettings={() => setSettings('engines')}
+              onPersona={() => setSettings('agent')} stageOpen={stageOpen} hidden={stageOpen && stageNarrow} focusOnOpen={focusFreshChat && !modal}
+              stageToggleRef={dropStageToggle} onStageToggle={stageOpen ? closeDropStage : openDropStage} />
           </div>
         ) : null}
 
