@@ -4,9 +4,11 @@ import { Chat } from './components/Chat';
 import { Progress } from './components/Progress';
 import { Home } from './components/Home';
 import { OfficeDesk } from './components/OfficeDesk';
-import { OfficeSearch } from './components/OfficeSearch';
+import { DropNavigator } from './components/DropNavigator';
+import { DROP_NAV_DOCK_WIDTH, dropNavigatorPresentation, loadDropDock, saveDropDock } from './lib/dropNavigator';
 import { SpaceBrandRuntime } from './components/SpaceIcon';
 import { ProjectMark } from './components/ProjectMark';
+import type { OfficeTurn } from './lib/officeRuns';
 import { APP_NAME } from './lib/brand';
 import { toruThemeStyle } from './lib/toruTheme';
 import { Settings, type ColorMode, type SettingsTab } from './components/Settings';
@@ -15,7 +17,7 @@ import { NewDropAction } from './components/NewDropAction';
 import { Confirm, type Ask } from './components/Confirm';
 import { AskDialog } from './components/AskDialog';
 import { EditableText } from './components/EditableText';
-import { FolderIcon, SearchIcon, SpaceListIcon, TrashIcon } from './components/Icons';
+import { FolderIcon, SpaceListIcon, TrashIcon } from './components/Icons';
 import { Popover } from './components/Popover';
 import { TitleBar } from './components/TitleBar';
 import { inTauri, openPath } from './lib/bridge';
@@ -32,6 +34,7 @@ function useNarrow(query: string) {
   return matches;
 }
 
+const NO_TURNS: OfficeTurn[] = [];
 const themeKey = 'co-theme-v2';
 function restoreTheme(): ColorMode {
   try {
@@ -120,13 +123,17 @@ export default function App() {
   const [newSpace, setNewSpace] = useState<{ section?: string; target?: 'folder' } | null>(null);
   const [freshDrop, setFreshDrop] = useState<string | null>(null);
   const startNew = (section?: string, target?: 'folder') => setNewSpace({ section, target });
-  const searchButton = useRef<HTMLButtonElement>(null);
+  const dropToggle = useRef<HTMLButtonElement>(null);
+  const dropSearch = useRef<HTMLInputElement>(null);
+  const dropReturn = useRef<HTMLElement | null>(null);
+  const [dropFocusRequest, requestDropFocus] = useState(0);
+  const [dropDock, setDropDock] = useState(loadDropDock);
+  const [dropOverlay, setDropOverlay] = useState(false);
   const librarySearch = useRef<HTMLInputElement>(null);
   const libraryHeading = useRef<HTMLHeadingElement>(null);
   const [settings, setSettings] = useState<SettingsTab | null>(null);
   const confirmedClose = useRef(false);
   const closePrompt = useRef(false);
-  const [projectSearch, setProjectSearch] = useState<HTMLButtonElement | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [theme, setTheme] = useState<ColorMode>(restoreTheme);
   const lastShellFocus = useRef<HTMLElement | null>(null);
@@ -136,6 +143,33 @@ export default function App() {
   const [expanded, setExpanded] = useState(false);
   const compact = useNarrow('(width < 1120px)');
   const phone = useNarrow('(width < 760px)');
+  const wideDrop = useNarrow(`(width >= ${DROP_NAV_DOCK_WIDTH}px)`);
+  const prevWideDrop = useRef(wideDrop);
+  const dropNav = dropNavigatorPresentation(view !== 'library', wideDrop, dropDock, dropOverlay);
+  const dropPinned = dropNav.open && dropNav.placement === 'dock';
+  const dropDrawer = dropNav.open && dropNav.placement === 'overlay';
+  const setPreferredDock = (visible: boolean) => {
+    setDropDock(visible);
+    saveDropDock(visible);
+  };
+  const closeDropNav = () => {
+    if (wideDrop) setPreferredDock(false);
+    else setDropOverlay(false);
+    requestAnimationFrame(() => {
+      const previous = dropReturn.current;
+      dropReturn.current = null;
+      if (previous?.isConnected && previous.getClientRects().length && !previous.closest('[hidden],[inert],#drop-navigator')) {
+        previous.focus({ preventScroll: true });
+      } else dropToggle.current?.focus({ preventScroll: true });
+    });
+  };
+  const showDropNav = (restore: HTMLElement | null) => {
+    if (restore && !restore.closest('#drop-navigator')) dropReturn.current = restore;
+    setMenu(null); setSessions(null);
+    if (wideDrop) setPreferredDock(true);
+    else setDropOverlay(true);
+    requestDropFocus(n => n + 1);
+  };
   const focusFreshChat = view === 'work' && !!freshDrop && freshDrop === activeId;
   const chatOpen = focusFreshChat || (phone && expanded);
 
@@ -180,9 +214,18 @@ export default function App() {
     return () => { disposed = true; unlisten?.(); };
   }, []);
 
-  useEffect(() => { setSessions(null); setMenu(null); setExpanded(false); setProjectSearch(null); setEngineOverlay(false); }, [activeId, view, compact, phone]);
+  useEffect(() => { setSessions(null); setMenu(null); setExpanded(false); setEngineOverlay(false); }, [activeId, view, compact, phone]);
   useEffect(() => { if (view !== 'work' || activeId !== freshDrop) setFreshDrop(null); }, [activeId, view, freshDrop]);
   useEffect(() => { setExpanded(false); }, [browserFocus]);
+  useLayoutEffect(() => {
+    if (prevWideDrop.current === wideDrop) return;
+    prevWideDrop.current = wideDrop;
+    setDropOverlay(false); // A temporary drawer is not a change to the wide-window preference.
+    if ((!wideDrop || !dropDock) && lastShellFocus.current?.closest('#drop-navigator')) {
+      requestAnimationFrame(() => dropToggle.current?.focus({ preventScroll: true }));
+    }
+  }, [wideDrop, dropDock]);
+  useEffect(() => { if (view === 'library') setDropOverlay(false); }, [view]);
   useLayoutEffect(() => {
     if (view === 'library') libraryHeading.current?.focus({ preventScroll: true });
   }, [view]);
@@ -193,16 +236,16 @@ export default function App() {
       if (view === 'library') {
         e.preventDefault();
         (librarySearch.current ?? libraryHeading.current)?.focus();
-      } else if (searchButton.current) {
+      } else if (dropToggle.current) {
         e.preventDefault();
         setMenu(null); setSessions(null);
-        setProjectSearch(searchButton.current);
-        searchButton.current.parentElement?.querySelector<HTMLInputElement>('.office-project-picker input')?.focus();
+        if (dropNav.open && dropSearch.current) dropSearch.current.focus({ preventScroll: true });
+        else showDropNav(document.activeElement instanceof HTMLElement ? document.activeElement : dropToggle.current);
       }
     };
     document.addEventListener('keydown', search);
     return () => document.removeEventListener('keydown', search);
-  }, [ready, view]);
+  }, [ready, view, wideDrop, dropNav.open]);
 
   if (loadError) return <OfficeRecovery retry={init} />;
   if (!ready) return <div className="boot" role="status">{APP_NAME}를 여는 중…</div>;
@@ -211,12 +254,12 @@ export default function App() {
   const project = data.projects.find((p) => p.id === activeId);
   const sectionName = (id: string) => data.sections.find((s) => s.id === id)?.name ?? '';
   const inWork = view === 'work' && !!project;
-  const docked = !compact && (rail ?? (!focusFreshChat && today.length > 1));
+  const docked = !compact && !dropPinned && (rail ?? (!focusFreshChat && today.length > 1));
   const panelOpen = docked || !!sessions;
   // Do not interrupt a user dialog with an agent's information prompt.
   const modal = ask ? 'confirm' : newSpace !== null ? 'new' : settings ? 'settings' : inWork && project.ask?.length ? 'information' : null;
   const backToList = inWork && workFrom === 'library';
-  const overlay = !!(modal || menu || sessions || projectSearch || usageOverlay || engineOverlay);
+  const overlay = !!(modal || menu || sessions || dropDrawer || usageOverlay || engineOverlay);
   const closeModal = () => {
     if (modal === 'confirm') { setAsk(null); closePrompt.current = false; }
     if (modal === 'new') setNewSpace(null);
@@ -240,36 +283,31 @@ export default function App() {
   );
 
   return (
-    <div className="shell" style={toruThemeStyle(preferences.persona, mode)} onFocusCapture={e => {
+    <div className="shell" data-view={view} data-drop-dock={dropPinned || undefined} style={toruThemeStyle(preferences.persona, mode)} onFocusCapture={e => {
       if (e.target instanceof HTMLElement && !e.target.closest('.shell-modal')) lastShellFocus.current = e.target;
     }}>
       <SpaceBrandRuntime />
-      <div className="shell-context" inert={modal ? true : undefined}>
+      <div className="shell-context" inert={!!modal || dropDrawer || undefined}>
         <TitleBar onUsageOverlay={setUsageOverlay}
           onBack={view !== 'home' ? backToList ? goLibrary : goHome : undefined}
           backTo={backToList ? '방울 목록' : '대화'}
-          onSettings={() => { setSessions(null); setMenu(null); setProjectSearch(null); setSettings('general'); }}
+          onSettings={() => { setSessions(null); setMenu(null); setSettings('general'); }}
           navigation={<>
-            {view === 'home' && <button type="button" className="tb-nav tb-spaces" onClick={goLibrary}>
+            {view !== 'library' && <button ref={dropToggle} type="button" className="tb-nav tb-spaces" aria-label="방울 목록"
+              aria-expanded={dropNav.open} aria-controls="drop-navigator" aria-haspopup={wideDrop ? undefined : 'dialog'}
+              aria-keyshortcuts="Meta+k Control+k" onClick={e => dropNav.open ? closeDropNav() : showDropNav(e.currentTarget)}>
               <SpaceListIcon /><span>방울 목록</span>
             </button>}
             {inWork && <>
               <button className="iconbtn" type="button" title="오늘 작업 목록" aria-label="오늘 작업 목록" aria-expanded={panelOpen}
                 aria-controls={panelOpen ? 'work-sessions' : undefined}
-                onClick={e => { setMenu(null); setProjectSearch(null); if (compact) setSessions(sessions ? null : e.currentTarget); else setRail(!docked); }}>
+                onClick={e => { setMenu(null); if (compact || dropPinned) setSessions(sessions ? null : e.currentTarget); else setRail(!docked); }}>
                 <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                   <rect x="2" y="3" width="16" height="14" rx="2.5" /><path d="M8 3v14" />
                 </svg>
               </button>
               {sessions && <Popover anchor={sessions} focusWithin adaptive onClose={() => setSessions(null)}>{sessionList}</Popover>}
-              {!panelOpen && <NewDropAction iconOnly onClick={() => startNew()} />}
             </>}
-            {view !== 'library' && <button ref={searchButton} type="button" className="iconbtn" aria-label="방울 검색" title="방울 검색"
-              aria-keyshortcuts="Meta+k Control+k" aria-expanded={!!projectSearch}
-              onClick={e => { setMenu(null); setSessions(null); setProjectSearch(projectSearch ? null : e.currentTarget); }}><SearchIcon /></button>}
-            {projectSearch && <OfficeSearch anchor={projectSearch} projects={data.projects} close={() => setProjectSearch(null)}
-              onNew={() => { projectSearch.focus(); setProjectSearch(null); startNew(); }}
-              open={id => { setProjectSearch(null); openSession(id); }} />}
           </>}
           title={inWork && <>
             {sectionName(project.sectionId) && <span className="tb-section">{sectionName(project.sectionId)}</span>}
@@ -294,7 +332,7 @@ export default function App() {
           </>}
         />
 
-        <OfficeDesk hidden={view !== 'home'} overlay={overlay} onLibrary={goLibrary} onPersona={() => setSettings('agent')} onEngines={() => setSettings('engines')} onNew={() => startNew(undefined, 'folder')} />
+        <OfficeDesk hidden={view !== 'home'} overlay={overlay} navigatorPinned={dropPinned} onLibrary={goLibrary} onPersona={() => setSettings('agent')} onEngines={() => setSettings('engines')} onNew={() => startNew(undefined, 'folder')} />
         <Home hidden={view !== 'library'} headingRef={libraryHeading} searchRef={librarySearch} onNew={startNew} onAsk={setAsk} />
         {inWork ? (
           <div className={`app${docked ? ' with-rail' : ''}${chatOpen ? ' chat-expanded' : phone ? ' chat-docked' : ''}`}>
@@ -311,12 +349,21 @@ export default function App() {
 
         <div className="shell-floats" />
       </div>
+      <DropNavigator open={dropNav.open} blocked={!!modal} placement={dropNav.placement}
+        projects={data.projects} turns={data.office ?? NO_TURNS} running={running} current={inWork ? project.id : null}
+        searchRef={dropSearch} focusRequest={dropFocusRequest} onNew={() => startNew()}
+        onClose={closeDropNav} onManage={() => { setDropOverlay(false); goLibrary(); }}
+        onChoose={id => {
+          setDropOverlay(false);
+          openSession(id);
+          if (dropDrawer) requestAnimationFrame(() => document.querySelector<HTMLElement>('.tb-title h1')?.focus({ preventScroll: true }));
+        }} />
       {modal && <ModalScope key={modal} close={closeModal} restore={lastShellFocus.current}>
         {modal === 'settings' && settings && <Settings close={closeModal} theme={theme} setTheme={setTheme} initial={settings} />}
         {modal === 'information' && project && <AskDialog key={`${project.id}:${project.ask?.map(f => f.label).join('|')}`} project={project} />}
         {modal === 'confirm' && ask && <Confirm ask={ask} close={closeModal} />}
         {modal === 'new' && newSpace && <NewSessionDialog sectionId={newSpace.section} focusTarget={newSpace.target}
-          close={closeModal} onCreated={id => { setFreshDrop(id); closeModal(); }} />}
+          close={closeModal} onCreated={id => { setDropOverlay(false); setFreshDrop(id); closeModal(); }} />}
       </ModalScope>}
     </div>
   );

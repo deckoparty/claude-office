@@ -27,10 +27,10 @@ const readableTime = (at: string) => {
   return d.toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' });
 };
 
-interface Props { hidden: boolean; overlay: boolean; onLibrary: () => void; onNew: () => void; onPersona: () => void; onEngines: () => void }
+interface Props { hidden: boolean; overlay: boolean; navigatorPinned?: boolean; onLibrary: () => void; onNew: () => void; onPersona: () => void; onEngines: () => void }
 interface StageFocus { project: string; task?: string; name: string; returnTo?: HTMLElement }
 
-export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEngines }: Props) {
+export function OfficeDesk({ hidden, overlay, navigatorPinned, onLibrary, onNew, onPersona, onEngines }: Props) {
   const turns = useStore(s => s.data.office ?? withoutTurns);
   const projects = useStore(s => s.data.projects);
   const byId = useMemo(() => new Map(projects.map(space => [space.id, space])), [projects]);
@@ -206,7 +206,7 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
         {presence}
         <h1>무엇을 맡길까요?</h1>
         {draft}
-        {recent.length > 0 && <section className="office-recent" aria-label="최근 방울">
+        {!navigatorPinned && recent.length > 0 && <section className="office-recent" aria-label="최근 방울">
           <header><b>최근 방울</b><button type="button" onClick={onLibrary}>모든 방울 <ChevronIcon /></button></header>
           {recent.map(p => <button type="button" className="office-recent-row" key={p.id} onClick={() => useStore.getState().openSession(p.id)}>
             <ProjectMark space={p} /><span>{p.name}</span>
