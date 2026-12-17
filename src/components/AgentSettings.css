@@ -17,7 +17,7 @@
   border: 1px solid transparent; border-radius: 8px; min-width: 0; color: var(--dim); font-size: 11.5px; white-space: nowrap;
 }
 .agent-shapes label { min-height: 63px; padding-block: 4px; background: var(--sunk); }
-.agent-shapes label[data-on] { border-color: var(--hair-2); color: var(--text); background: var(--user); font-weight: 640; }
+.agent-shapes label[data-on] { border-color: var(--accent); color: var(--text); background: var(--accent-wash); font-weight: 640; }
 .agent-shapes label:has(:focus-visible), .agent-palette label:has(:focus-visible) { outline: 2px solid var(--accent-soft); outline-offset: 1px; }
 .agent-shapes .personal-agent { width: min(52px,100%); }
 .agent-plain-radio { position: absolute; width: 1px; height: 1px; opacity: 0; }
@@ -27,14 +27,14 @@
 .agent-palette label[data-on] .agent-color { outline: 1.5px solid var(--text); outline-offset: 2px; }
 .agent-shape-check {
   position: absolute; inset: 5px 5px auto auto; padding: 1.5px; border-radius: 50%;
-  background: var(--text); color: var(--bg); visibility: hidden;
+  background: var(--accent); color: var(--accent-ink); visibility: hidden;
 }
 .agent-shapes label[data-on] .agent-shape-check, .agent-palette label[data-on] .agent-swatch-check { visibility: visible; }
 .agent-swatch-check { visibility: hidden; color: #221b17; width: 13px; height: 13px; }
 .agent-shapes label:not([data-on]):hover { border-color: var(--hair-2); color: var(--text); }
 .agent-profile-preview {
   min-width: 0; display: grid; place-items: center; align-content: center; padding: 8px;
-  background: var(--sunk); border-radius: 12px;
+  background: var(--accent-mute); border-radius: 16px;
 }
 .agent-profile-preview .personal-agent { width: min(100%,146px); height: auto; }
 .agent-profile-preview b { font-size: 15px; overflow-wrap: anywhere; text-align: center; }

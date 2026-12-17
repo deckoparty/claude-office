@@ -4,23 +4,46 @@ import { deckoPortrait, PORTRAIT } from './deckoPortrait';
 export { APP_NAME, APP_NAME_EN, appDisplayName } from './names';
 export const MARK_SIZE = 96;
 
-function frameColor(profile: Pick<AgentProfile, 'shape' | 'color'>) {
-  const tint = colorFor(profile);
-  return '#' + [39, 34, 31].map((base, i) =>
-    Math.round(base * .83 + Number.parseInt(tint.slice(1+i*2, 3+i*2), 16) * .17).toString(16).padStart(2,'0')
-  ).join('');
+function mixed(base: readonly number[], hex: string, amount: number) {
+  return '#' + base.map((v, i) => Math.round(v * (1 - amount) + Number.parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) * amount)
+    .toString(16).padStart(2, '0')).join('');
 }
 
-/** The same locally baked layers are used by the profile, favicon and runtime
- * shell icon. The profile name and tool configuration never enter the bytes. */
+/** Draw the same Deckoland silhouette at every size. Light catches one edge;
+ * the lower lip gives the colored tile depth without drawing a second logo. */
 export function iconSvg(profile: Pick<AgentProfile, 'shape' | 'color'>) {
   const portrait = deckoPortrait(profile);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-<rect x="3" y="3" width="122" height="122" rx="29" fill="${frameColor(profile)}"/>
-<g transform="translate(-3 10) scale(.893)">
-<image href="${portrait.body}" width="${PORTRAIT.width}" height="${PORTRAIT.height}"/>
-<image href="${portrait.face}" width="${PORTRAIT.width}" height="${PORTRAIT.height}"/>
-</g></svg>`;
+  const tint = colorFor(profile);
+  const tile = mixed([29, 55, 57], tint, .19);
+  const edge = mixed([42, 72, 70], tint, .23);
+  const lip = mixed([11, 29, 32], tint, .10);
+  const light = mixed([173, 201, 191], tint, .27);
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">' +
+    '<defs>' +
+    '<filter id="relief" x="-25%" y="-25%" width="150%" height="160%" color-interpolation-filters="sRGB">' +
+    '<feDropShadow dx="0" dy="3" stdDeviation="2.8" flood-color="#07191a" flood-opacity=".42" result="bodyAndCast" />' +
+    '<feOffset in="SourceAlpha" dx="1.15" dy="1.55" result="insetLight"/>' +
+    '<feComposite in="SourceAlpha" in2="insetLight" operator="out" result="upperRim"/>' +
+    '<feFlood flood-color="#fbfffb" flood-opacity=".35" result="shine"/>' +
+    '<feComposite in="shine" in2="upperRim" operator="in" result="lightLine"/>' +
+    '<feOffset in="SourceAlpha" dx="-1.6" dy="-2.35" result="insetShade"/>' +
+    '<feComposite in="SourceAlpha" in2="insetShade" operator="out" result="lowerRim"/>' +
+    '<feFlood flood-color="#112d2c" flood-opacity=".29" result="shade"/>' +
+    '<feComposite in="shade" in2="lowerRim" operator="in" result="shadeLine"/>' +
+    '<feMerge><feMergeNode in="bodyAndCast"/><feMergeNode in="shadeLine"/><feMergeNode in="lightLine"/></feMerge>' +
+    '</filter>' +
+    '<filter id="cast" x="-35%" y="-100%" width="170%" height="300%"><feGaussianBlur stdDeviation="2.7" /></filter>' +
+    '</defs>' +
+    '<rect x="3" y="6" width="122" height="119" rx="28" fill="' + lip + '"/>' +
+    '<rect x="3" y="3" width="122" height="118" rx="28" fill="' + tile + '"/>' +
+    '<rect x="3.8" y="3.8" width="120.4" height="116.4" rx="27.3" fill="none" stroke="' + edge + '" stroke-width="1.5"/>' +
+    '<path d="M4.5 39v-7A27.5 27.5 0 0 1 32 4.5h64a27.5 27.5 0 0 1 23.2 12.7" fill="none" stroke="' + light +
+      '" opacity=".56" stroke-width="1.3" stroke-linecap="round"/>' +
+    '<ellipse cx="66" cy="103" rx="34" ry="5" opacity=".46" fill="' + lip + '" filter="url(#cast)"/>' +
+    '<g transform="translate(-4.9 8.1) scale(.937)">' +
+    '<image href="' + portrait.body + '" width="' + PORTRAIT.width + '" height="' + PORTRAIT.height + '" filter="url(#relief)"/>' +
+    '<image href="' + portrait.face + '" width="' + PORTRAIT.width + '" height="' + PORTRAIT.height + '"/>' +
+    '</g></svg>';
 }
 
 export const iconUrl = (p: Pick<AgentProfile, 'shape' | 'color'>) =>

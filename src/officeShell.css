@@ -5,10 +5,10 @@
   width: min(680px, 100%);
   height: min(438px, calc(100dvh - 40px));
   max-height: calc(100dvh - 24px);
-  grid-template-columns: 144px minmax(0, 1fr);
+  grid-template-columns: 151px minmax(0, 1fr);
 }
 .office-settings .setnav h3 { padding-bottom: 18px; font-size: 16px; font-weight: 660; }
-.office-settings .setnav { padding: 18px 10px; }
+.office-settings .setnav { padding: 18px 10px; gap: 5px; }
 .office-settings .setbody { padding: 0; min-height: 0; overflow: hidden; gap: 0; }
 .office-settings .settings-panel {
   display: grid;
@@ -28,16 +28,17 @@
 }
 .office-settings .settings-footer button { min-height: 34px; }
 .office-settings .themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.office-settings .theme { min-width: 0; padding: 8px; gap: 7px; }
+.office-settings .theme { min-width: 0; padding: 9px; gap: 8px; border-radius: 12px; border-color: var(--hair); }
+.office-settings .theme.on { border-color: var(--accent); }
 .office-settings .theme .swatch {
   height: 48px;
   grid-template-columns: 1fr 1.8fr;
   border: 0;
 }
 .office-settings .theme .swatch i { border-radius: 3px; }
-.office-settings .theme.system .swatch { background: #e8e6dc; }
-.office-settings .theme.system .swatch i:first-child { background: #faf9f5; }
-.office-settings .theme.system .swatch i:nth-child(2) { background: #30302e; }
+.office-settings .theme.system .swatch { background: #dce9e2; }
+.office-settings .theme.system .swatch i:first-child { background: #fbfdfb; }
+.office-settings .theme.system .swatch i:nth-child(2) { background: #223235; }
 .office-settings .theme-name { font-size: 13px; white-space: nowrap; font-weight: 610; }
 .office-settings .settings-detail { color: var(--dim); margin-top: 7px; font-size: 13px; }
 .office-settings .settings-panel :focus-visible,
@@ -48,7 +49,7 @@
     grid-template-columns: minmax(0,1fr);
     grid-template-rows: auto minmax(0,1fr);
   }
-  .office-settings .setnav { padding: 6px; }
+  .office-settings .setnav { padding: 6px; gap: 3px; }
   .office-settings .settings-footer { padding-top: 8px; padding-bottom: 8px; }
 }
 
@@ -76,7 +77,9 @@
   padding: 4px 9px; font-size: 13px; font-weight: 600;
 }
 .tb-nav svg { flex: none; }
-.tb-nav:hover, .tb-nav:focus-visible { color: var(--text); background: var(--user); }
+.tb-nav:hover, .tb-nav:focus-visible { color: var(--accent); background: var(--accent-wash); }
+.tb-spaces { background: var(--side); }
+.tb-nav { border-radius: 10px; }
 @media (width < 760px) {
   .tb-nav { min-height: 42px; }
   .titlebar:has(.tb-title .editable) .tb-back span { display: none; }
@@ -87,3 +90,28 @@
   .tb-settings { min-width: 40px; justify-content: center; }
   .titlebar:has(.tb-title .editable) .tb-settings span { display: none; }
 }
+
+/* Layered only where a panel sits in front of another surface. The opaque base
+   works in older desktop webviews and in reduced-transparency mode. */
+@supports (backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px)) {
+  .shell :is(.popover, .modal.new-session-form, .modal.office-settings) {
+    background: color-mix(in srgb, var(--raise) 94%, transparent);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+  .office-thread .hero-compose .composer {
+    background: color-mix(in srgb, var(--raise) 92%, transparent);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .shell :is(.popover, .modal, .composer) {
+    background: var(--raise);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.office-settings .theme-caption { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 4px; }
+.office-settings .theme-caption svg { color: var(--accent); flex: none; }

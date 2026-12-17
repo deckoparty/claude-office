@@ -9,6 +9,7 @@ import { OfficeSearch } from './components/OfficeSearch';
 import { SpaceBrandRuntime } from './components/SpaceIcon';
 import { ProjectMark } from './components/ProjectMark';
 import { APP_NAME } from './lib/brand';
+import { toruThemeStyle } from './lib/toruTheme';
 import { Settings, type ColorMode, type SettingsTab } from './components/Settings';
 import { NewSessionDialog } from './components/NewSession';
 import { Confirm, type Ask } from './components/Confirm';
@@ -113,7 +114,7 @@ function OfficeRecovery({ retry }: { retry: () => Promise<void> }) {
 }
 
 export default function App() {
-  const { ready, loadError, init, data, running, view, workFrom, activeId, goHome, goLibrary, openSession, deleteSession, renameSession, browserFocus, dismissAsk } = useStore();
+  const { ready, loadError, init, data, running, view, workFrom, activeId, settings: preferences, goHome, goLibrary, openSession, deleteSession, renameSession, browserFocus, dismissAsk } = useStore();
   const [usageOverlay, setUsageOverlay] = useState(false);
   const [newSpace, setNewSpace] = useState<{ section: string; target?: 'folder' } | null>(null);
   const startNew = (section: string, target?: 'folder') => setNewSpace({ section, target });
@@ -136,10 +137,11 @@ export default function App() {
   const chatOpen = phone && expanded;
 
   const systemDark = useNarrow('(prefers-color-scheme: dark)');
+  const mode = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
   useLayoutEffect(() => {
-    document.documentElement.dataset.theme = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
-    document.documentElement.style.colorScheme = document.documentElement.dataset.theme;
-  }, [theme, systemDark]);
+    document.documentElement.dataset.theme = mode;
+    document.documentElement.style.colorScheme = mode;
+  }, [mode]);
   useEffect(() => {
     try { localStorage.setItem(themeKey, theme); } catch { /* Optional persistence. */ }
   }, [theme]);
@@ -234,7 +236,7 @@ export default function App() {
   );
 
   return (
-    <div className="shell" onFocusCapture={e => {
+    <div className="shell" style={toruThemeStyle(preferences.persona, mode)} onFocusCapture={e => {
       if (e.target instanceof HTMLElement && !e.target.closest('.shell-modal')) lastShellFocus.current = e.target;
     }}>
       <SpaceBrandRuntime />

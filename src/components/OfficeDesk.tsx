@@ -35,7 +35,7 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
   const profile = useStore(s => s.settings.persona);
   const engine = useStore(s => s.settings.officeProvider);
   const installed = useStore(s => engine ? s.agents[engine]?.office_installed : undefined);
-  const engineLabel = engine ? providerName(engine) : '실행기 선택';
+  const engineLabel = engine ? providerName(engine) : 'AI 선택';
   const { submitOffice, resumeOffice, stopOffice, retrySave, saveError } = useStore();
   const [text, setText] = useState('');
   const [scope, setScope] = useState<string | null>();
@@ -164,11 +164,11 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
       <button type="button" className="iconbtn" aria-label="알림 닫기" onClick={() => setError('')}><CloseIcon /></button></div>}
     <Composer fieldRef={field} value={text} onChange={s => { setText(s); if (error) setError(''); }} provider={engineLabel}
       providerControl={<button className="office-engine-control" type="button"
-        aria-label={engine ? `실행기 설정 · ${engineLabel}` : '실행기 선택'} title={!inTauri ? '이 화면은 브라우저 미리보기예요' : undefined}
+        aria-label={engine ? `실행기 설정 · ${engineLabel}` : 'AI 선택'} title={!inTauri ? '이 화면은 브라우저 미리보기예요' : undefined}
         onClick={onEngines}>{engineLabel}{engine && inTauri && installed === false && <span className="office-engine-missing">설치 필요</span>}<ChevronIcon /></button>}
       active={false} sending={sending} pendingWork={busy} pulseTone={pulseColors(profile)} attachments={files} onFiles={add} onRemove={id => setFiles(prev => prev.filter(f => f.id !== id))}
-      onSend={() => void submit()} onStop={() => {}} placeholder={empty ? '무엇이든 물어보세요. 일을 맡길 땐 방울을 골라 주세요.' : '이어서 말하거나 새 일을 맡겨 보세요'}
-      scopeControl={<button type="button" className="office-scope" aria-label={chosen ? `대화 대상: ${chosen}` : '방울 선택'}
+      onSend={() => void submit()} onStop={() => {}} placeholder={empty ? '할 일이나 궁금한 걸 적어 보세요.' : '이어서 말하거나 새 일을 맡겨 보세요'}
+      scopeControl={<button type="button" className="office-scope" data-scoped={!!chosen || undefined} aria-label={chosen ? `대화 대상: ${chosen}` : '방울 선택'}
         title={chosen || undefined} aria-expanded={!!scopeMenu} disabled={sending} onClick={e => { setScopeFilter(''); setScopeMenu(scopeMenu ? null : e.currentTarget); }}>
         {chosenSpace ? <ProjectMark space={chosenSpace} size={17} /> : <span className="office-scope-at" aria-hidden="true">@</span>}<span className="office-scope-label">{chosen || '방울'}</span><ChevronIcon />
       </button>} />
@@ -181,6 +181,13 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
   </div>;
 
   const statusLabel = mood === 'working' ? '작업 중' : mood === 'attention' ? '확인할 일 있음' : '';
+  const presence = <header className="office-presence" data-home={empty || undefined}>
+        <button type="button" className="office-persona-button" onClick={onPersona}
+          aria-label="내 에이전트 꾸미기" title={displayName + ' 꾸미기'}>
+          <PersonalAgent profile={profile} mood={mood} size="presence" reactive />
+        </button>
+        {(statusLabel || profile.name) && <span className="office-persona-state" data-mood={mood}>{statusLabel || displayName}</span>}
+      </header>;
   return <main hidden={hidden} className={'office-desk' + (movingStage ? ' with-stage' : '') + (chatHidden ? ' stage-full' : '')} aria-label="메인 대화">
     {movingStage && current && <section className="office-preview" aria-label={`${current.name} 작업 화면`}>
       <header className="office-preview-title"><ProjectMark space={current} /><b>{current.name}</b>
@@ -190,14 +197,8 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
       <Progress project={current} hidden={hidden || overlay || !!scopeMenu} requestId={stagedRun?.execution} officeScope />
     </section>}
     <section hidden={chatHidden} className={`chat office-thread${empty ? ' fresh' : ''}`} aria-label="메인 대화와 작업">
-      <header className="office-presence" data-home={empty || undefined}>
-        <button type="button" className="office-persona-button" onClick={onPersona}
-          aria-label="내 에이전트 꾸미기" title={displayName + ' 꾸미기'}>
-          <PersonalAgent profile={profile} mood={mood} size="presence" reactive />
-        </button>
-        {(statusLabel || profile.name) && <span className="office-persona-state" data-mood={mood}>{statusLabel || displayName}</span>}
-      </header>
-      {empty ? <div className="office-start" data-no-recent={!recent.length || undefined}>
+      {empty ? <div className="office-start">
+        {presence}
         <h1>무엇을 맡길까요?</h1>
         {draft}
         {recent.length > 0 && <section className="office-recent" aria-label="최근 방울">
@@ -209,6 +210,7 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
           </button>)}
         </section>}
       </div> : <>
+        {presence}
         <div ref={scroll} className="office-scroll" onScroll={e => {
           const el = e.currentTarget;
           if (el.clientHeight) setUserFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 42);

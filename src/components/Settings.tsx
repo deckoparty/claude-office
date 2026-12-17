@@ -4,7 +4,7 @@ import { inTauri, openPath } from '../lib/bridge';
 import { APP_NAME } from '../lib/names';
 import { AgentSettings } from './AgentSettings';
 import { EngineSettings } from './EngineSettings';
-import { SettingSwitch } from './SettingControls';
+import { SettingSwitch, SettingTick } from './SettingControls';
 import { FolderIcon } from './Icons';
 import './SpaceSettings.css';
 
@@ -40,10 +40,11 @@ export function Settings({ close, theme, setTheme, initial = 'general' }: { clos
           {tab === 'engines' && <EngineSettings />}
           {tab === 'general' && <section className="space-general">
             <h4>일반</h4>
-            <h5>테마</h5>
-            <div className="themes">
+            <h5 id="appearance-heading">화면 모드</h5>
+            <div className="themes" role="group" aria-labelledby="appearance-heading">
               {THEMES.map(t => <button key={t.id} className={`theme ${t.id} ${theme === t.id ? 'on' : ''}`} aria-pressed={theme === t.id} onClick={() => setTheme(t.id)}>
-                <span className="swatch" aria-hidden="true"><i /><i /></span><b className="theme-name">{t.name}</b>
+                <span className="swatch" aria-hidden="true"><i /><i /></span>
+                <span className="theme-caption"><b className="theme-name">{t.name}</b>{theme === t.id && <SettingTick />}</span>
               </button>)}
             </div>
             <h5>작업</h5>

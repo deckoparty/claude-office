@@ -18,9 +18,9 @@ label.engine-option .engine-label { margin-inline-end: auto; font-size: 13px; }
 .engine-option:has(:disabled) .engine-label { color: var(--dim); }
 .engine-mark { width: 18px; height: 18px; border: 1px solid var(--hair-2); border-radius: 6px; display: grid; place-items: center; }
 .engine-mark svg { visibility: hidden; }
-.engine-option[data-selected] .engine-mark { background: var(--text); color: var(--bg); border-color: transparent; }
+.engine-option[data-selected] .engine-mark { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .engine-option[data-selected] .engine-mark svg { visibility: visible; }
-.engine-option[data-selected] { background: var(--user); }
+.engine-option[data-selected] { background: var(--accent-wash); }
 .engine-option:has(:focus-visible) { outline: 2px solid var(--accent-soft); }
 .engine-upcoming { margin-top: 5px; border-top: 1px solid var(--hair); padding-top: 4px; font-size: 13px; }
 .engine-upcoming .engine-option { min-height: 26px; }
@@ -67,8 +67,8 @@ label.engine-option .engine-label { margin-inline-end: auto; font-size: 13px; }
   border: 1px solid var(--hair-2); box-shadow: 0 1px 2px #0002;
   transition: transform .17s ease-out;
 }
-.setting-switch input:checked + .setting-switch-track { border-color: transparent; background-color: var(--text); }
-.setting-switch input:checked + .setting-switch-track i { transform: translateX(16px); background-color: var(--bg); border-color: transparent; }
+.setting-switch input:checked + .setting-switch-track { border-color: transparent; background-color: var(--accent); }
+.setting-switch input:checked + .setting-switch-track i { transform: translateX(16px); background-color: var(--accent-ink); border-color: transparent; }
 .setting-switch:has(input:focus-visible) .setting-switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
 .setting-switch:has(input:disabled) { cursor: default; color: var(--dim); }
 .setting-switch input:disabled + .setting-switch-track { opacity: .66; }
@@ -85,7 +85,7 @@ label.engine-option .engine-label { margin-inline-end: auto; font-size: 13px; }
   border: 1px solid var(--hair-2); border-radius: 5px; color: var(--bg);
 }
 .desk-check svg { visibility: hidden; }
-.desk-check input:checked + span, .desk-check input:indeterminate + span { background: var(--text); border-color: var(--text); }
+.desk-check input:checked + span, .desk-check input:indeterminate + span { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .desk-check input:checked + span svg { visibility: visible; }
 .desk-check input:indeterminate + span::after {
   content: ""; display: block; width: 7px; height: 1.6px; border-radius: 1px;

@@ -9,8 +9,8 @@
   align-items: center;
   gap: 4px;
   padding: 0 14px;
-  height: 48px;
-  border-bottom: 1px solid var(--hair);
+  height: 49px;
+  border-bottom: 0;
 }
 .stage-bar button {
   display: flex;
@@ -50,7 +50,7 @@
 .stage-bar .stage-pin[aria-pressed=true] {
   font-size: 12px;
   font-weight: 600;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: var(--accent-wash);
   color: var(--text);
 }
 .stage-bar .stage-pin[aria-pressed=true]:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }

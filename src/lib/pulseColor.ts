@@ -21,5 +21,5 @@ function readableTone(base: string, background: string, towards: 0 | 255) {
 
 export function pulseColors(profile: Pick<AgentProfile, 'shape' | 'color'>) {
   const base = colorFor(profile);
-  return { light: readableTone(base, '#ffffff', 0), dark: readableTone(base, '#232426', 255) };
+  return { light: readableTone(base, '#fbfdfb', 0), dark: readableTone(base, '#223235', 255) };
 }
