@@ -1,74 +1,81 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useStore } from '../store';
-import { Answer } from './Answer';
-import { buildJournal } from '../lib/journal';
 import type { Project } from '../types';
-import { Team } from './Team';
+import type { OfficeRun } from '../lib/officeRuns';
+import { observedRequest, phaseCaption, previousPulses, safeOfficeNote, toolCaption, workPulse, type WorkPulse } from '../lib/workPulse';
 import { WorkStage } from './WorkStage';
-import { conversationEngine } from '../lib/providers';
-import { ChevronIcon } from './Icons';
+import { FolderIcon, ListIcon, MessageIcon, ScreenIcon } from './Icons';
+import './WorkPulse.css';
 
+const clock = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit' });
+const date = new Intl.DateTimeFormat('ko-KR', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const phaseText: Record<WorkPulse['phase'], string> = {
+  idle: '대화에서 일을 맡기면 작업 화면과 진행이 여기에 나타나요.',
+  queued: '실행 차례를 기다리고 있어요.',
+  working: '엔진이 보고한 활동만 표시해요.',
+  answering: '응답이 오면 대화에 표시돼요.',
+  done: '응답은 대화에서, 만들어진 파일은 작업 화면에서 볼 수 있어요.',
+  error: '실행을 완료하지 못했어요.',
+  stopped: '이 작업은 더 이상 실행하지 않아요.',
+  interrupted: '저장된 대화와 작업은 남아 있어요.',
+  review: '계속하려면 대화에서 확인해 주세요.',
+  stopping: '이 실행을 중지하는 중이에요.',
+};
 
-const TAG: Record<string, string> = { Write: '작성', Edit: '수정', Read: '읽기', Bash: '실행', WebFetch: '웹', WebSearch: '웹', Glob: '검색', Grep: '검색', Agent: '위임' };
-const STATUS: Record<string, string> = { running: '진행 중', done: '완료', error: '오류', stopped: '중지됨' };
-const time = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-
-/** 진행 = 업무일지: 요청마다 한 일을 묶어 보여 준다. 화살표로 펼치면 정리한 내용과 세부 내역이 나온다. */
-function Journal({ project, busy, requestId }: { project: Project; busy: boolean; requestId?: string }) {
-  const team = useStore((s) => s.settings.team && conversationEngine(s.settings.engine, project) === 'claude');
-  const entries = useMemo(() => buildJournal(requestId ? project.activity.filter(a => a.req === requestId) : project.activity, busy), [project.activity, busy, requestId]);
-  const [open, setOpen] = useState<Record<string, boolean>>({});
-  useEffect(() => { setOpen({}); }, [project.id]);
-
-  return (
-    <div className="feed">
-      {team && <Team project={project} />}
-      {entries.length === 0 && <p className="empty">대화에서 요청을 보내면 작업 과정이 여기에 표시됩니다.</p>}
-      <ol className="journal">
-        {entries.map((e, i) => {
-          const isOpen = open[e.key] ?? i === 0;
-          return (
-            <li key={e.key} className={`jentry ${e.status} ${isOpen ? 'open' : ''}`}>
-              <button className="jhead" aria-expanded={isOpen} onClick={() => setOpen({ ...open, [e.key]: !isOpen })}>
-                <span className="chev"><ChevronIcon /></span>
-                <span className="jtitle">{e.title}</span>
-                <span className="jstate">{e.status === 'running' && <i className="ub-dot" />}{STATUS[e.status]}</span>
-              </button>
-              <div className="jsub">
-                <time>{time(e.at)}</time>
-                {e.files.length > 0 && <span>파일 {e.files.length}개</span>}
-                {e.runs > 0 && <span>명령 {e.runs}번</span>}
-                {e.steps.length > 0 && !e.files.length && !e.runs && <span>작업 {e.steps.length}건</span>}
-              </div>
-              {isOpen && (
-                <div className="jbody">
-                  {e.summary && <div className="jsummary">{e.status === 'done' ? <Answer text={e.summary} summary openInOffice={!requestId} /> : e.summary}</div>}
-                  {e.status === 'running' && !e.summary && <p className="jsummary dim">{e.steps.at(-1)?.label ?? '작업 중'}</p>}
-                  {e.files.length > 0 && <p className="jfiles">{e.files.map((f) => <code key={f}>{f}</code>)}</p>}
-                  {e.steps.length > 0 && (
-                    <ol className="jsteps">
-                      {e.steps.map((a) => (
-                        <li key={a.id}>
-                          <span className="tag">{TAG[a.tool ?? ''] ?? '작업'}</span>
-                          <span className="jlabel">{a.label}</span>
-                          <time>{new Date(a.at).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit', second: '2-digit' })}</time>
-                        </li>
-                      ))}
-                    </ol>
-                  )}
-                  {e.steps.length === 0 && !e.summary && e.status !== 'running' && <p className="jsummary dim">기록된 작업이 없습니다.</p>}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </div>
-  );
+function ObservedSteps({ pulse }: { pulse: WorkPulse }) {
+  if (!pulse.steps.length) return null;
+  return <ol className="work-pulse-steps" aria-label="엔진이 보고한 작업 기록">
+    {pulse.steps.map(({kind, at, count}, i) => <li key={i + ':' + kind}>
+      <span className="work-pulse-symbol" data-kind={kind} aria-hidden="true">
+        {kind === 'web' ? <ScreenIcon /> : kind === 'command' || kind === 'delegate' ? <ListIcon /> : <FolderIcon />}
+      </span>
+      <span className="work-pulse-event">{toolCaption[kind]}{count > 1 && <small>{count}건</small>}</span>
+      <time dateTime={at}>{clock.format(new Date(at))}</time>
+    </li>)}
+  </ol>;
 }
 
-export function Progress({ project, hidden, requestId, officeScope }: { project: Project; hidden?: boolean; requestId?: string; officeScope?: boolean }) {
-  const busy = useStore((s) => s.running.includes(project.id));
-  return <WorkStage key={project.id} project={project} busy={busy} hidden={hidden} officeScope={officeScope}
-    journal={<Journal project={project} busy={busy} requestId={requestId} />} />;
+function WorkNarrative({ pulse, run, prior }: { pulse: WorkPulse; run?: OfficeRun; prior: ReturnType<typeof previousPulses> }) {
+  const [older, setOlder] = useState<number | null>(null);
+  const [showOlder, setShowOlder] = useState(false);
+  const summary = older === null ? pulse : prior[older]?.pulse ?? pulse;
+  const note = older === null && run ? safeOfficeNote(run.state, run.note) : undefined;
+  return <section className="work-pulse" aria-label="공개 작업 진행" data-phase={summary.phase}>
+    <div className="work-pulse-sheet">
+      <div className="work-pulse-heading">
+        <span className="work-pulse-lead" aria-hidden="true"><MessageIcon /></span>
+        <div><p>작업 흐름</p><h2>{phaseCaption[summary.phase]}</h2></div>
+        {summary.at && <time dateTime={summary.at} title="요청 접수 시각">{clock.format(new Date(summary.at))}</time>}
+      </div>
+      <p className="work-pulse-explanation">{note || phaseText[summary.phase]}</p>
+      <ObservedSteps pulse={summary} />
+      {summary.total > 0 && <p className="work-pulse-footnote">도구 활동 {summary.total}건{summary.steps.reduce((n, s) => n + s.count, 0) < summary.total ? ' · 최근 기록만 표시' : ''}</p>}
+      {prior.length > 0 && <div className="work-pulse-prior">
+        <button type="button" className="work-pulse-link" aria-expanded={showOlder} onClick={() => { setShowOlder(!showOlder); setOlder(null); }}>이전 작업</button>
+        {showOlder && <ul aria-label="이전 실행">
+          {older !== null && <li><button type="button" className="work-pulse-link" onClick={() => setOlder(null)}>최근 작업으로</button></li>}
+          {prior.map((entry,i) => <li key={entry.at + i}><button type="button" aria-pressed={older === i} onClick={() => setOlder(i)}>
+            <time dateTime={entry.at}>{date.format(new Date(entry.at))}</time><span>{phaseCaption[entry.pulse.phase]}</span>
+          </button></li>)}
+        </ul>}
+      </div>}
+    </div>
+  </section>;
+}
+
+export function Progress({ project, hidden, run, officeScope }: { project: Project; hidden?: boolean; run?: OfficeRun; officeScope?: boolean }) {
+  const projectBusy = useStore((s) => s.running.includes(project.id));
+  const busy = officeScope ? run?.state === 'running' : projectBusy;
+  const scoped = useMemo(() => observedRequest(project.activity, run, officeScope), [project.activity, run?.execution, officeScope]);
+  const stageProject = useMemo(() => officeScope ? { ...project, activity: scoped } : project, [officeScope, project, scoped]);
+  const prior = useMemo(() => officeScope ? [] : previousPulses(project.activity), [officeScope, project.activity]);
+  const latestAnswer = project.messages.at(-1)?.role === 'assistant';
+  const pulse = workPulse(scoped, busy, run, !officeScope && latestAnswer, !officeScope && !!project.ask?.length);
+  const context = pulse.phase === 'working' && pulse.steps.at(-1)
+    ? '최근 · ' + toolCaption[pulse.steps.at(-1)!.kind] : pulse.phase === 'idle' ? '' : phaseCaption[pulse.phase];
+  // Opening a previous view or reconnecting cannot retain a hand-selected
+  // artifact from a different run, even when both jobs use the same Drop.
+  return <WorkStage key={project.id + ':' + (run?.execution ?? run?.id ?? 'drop')} project={stageProject}
+    busy={busy} hidden={hidden} officeScope={officeScope} observation={context}
+    journal={<WorkNarrative pulse={pulse} run={run} prior={prior} />} />;
 }

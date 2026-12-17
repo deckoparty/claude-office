@@ -1,0 +1,35 @@
+/* The timeline is only the fallback surface. A decoded artifact occupies
+   the full canvas; it never shares space with a persistent run dashboard. */
+.work-pulse { height: 100%; overflow: auto; scrollbar-gutter: stable; background: var(--bg); padding: clamp(26px, 7dvh, 65px) clamp(18px, 5vw, 77px) 30px; }
+.work-pulse-sheet { width: min(100%, 480px); margin-inline: auto; }
+.work-pulse-heading { display: grid; grid-template-columns: 43px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.work-pulse-lead { display: grid; place-items: center; width: 43px; height: 43px; border-radius: 14px; color: var(--accent); background: var(--accent-wash); }
+.work-pulse-lead svg { width: 22px; height: 22px; }
+.work-pulse-heading p { margin: 0 0 3px; color: var(--dim); font-size: 12px; font-weight: 590; }
+.work-pulse-heading h2 { margin: 0; font-size: clamp(22px, 3.6vw, 33px); letter-spacing: -.048em; line-height: 1.15; font-weight: 680; overflow-wrap: anywhere; }
+.work-pulse-heading time { align-self: end; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+.work-pulse[data-phase="error"] .work-pulse-heading h2 { color: var(--err); }
+.work-pulse[data-phase="interrupted"] .work-pulse-heading h2 { color: var(--text); }
+.work-pulse-explanation { margin: 11px 0 23px; color: var(--dim); font-size: 13px; line-height: 1.55; }
+.work-pulse-steps { padding: 0; margin: 0; list-style: none; }
+.work-pulse-steps li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 11px; min-height: 44px; padding: 5px 3px; }
+.work-pulse-steps li + li { border-top: 1px solid var(--hair); }
+.work-pulse-symbol { display: grid; place-items: center; width: 23px; height: 23px; color: var(--accent); }
+.work-pulse-symbol svg { width: 17px; height: 17px; }
+.work-pulse-symbol[data-kind="command"], .work-pulse-symbol[data-kind="delegate"] { color: var(--dim); }
+.work-pulse-steps time { color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+.work-pulse-event { color: var(--text); font-size: 13px; font-weight: 620; }
+.work-pulse-event small { margin-inline-start: 6px; color: var(--dim); font-size: 11px; font-weight: 520; }
+.work-pulse-footnote { color: var(--dim); font-size: 11px; margin: 14px 0 0; }
+.work-pulse-prior { margin-top: 17px; font-size: 12px; }
+.work-pulse button.work-pulse-link { color: var(--accent); background: none; font-weight: 620; border: 0; padding: 7px 5px; }
+.work-pulse button.work-pulse-link:hover { text-decoration: underline; }
+.work-pulse-prior ul { list-style: none; padding: 0; margin: 0; }
+.work-pulse-prior li button { width: 100%; display: flex; justify-content: space-between; gap: 8px; text-align: left; border: 0; background: none; }
+.work-pulse-prior li button[aria-pressed=true] { background: var(--accent-wash); color: var(--accent); }
+@media (max-width: 430px) {
+  .work-pulse { padding-block-start: 28px; }
+  .work-pulse-heading { grid-template-columns: 36px minmax(0,1fr) auto; gap: 8px; }
+  .work-pulse-lead { width: 36px; height: 36px; }
+  .work-pulse-explanation { margin-bottom: 13px; }
+}

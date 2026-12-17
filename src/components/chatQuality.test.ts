@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Project } from '../types';
-import { lastInterruption, progressLabel } from './chatStatus';
+import { failureReply, lastInterruption } from './chatStatus';
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() });
 const { useStore } = await import('../store');
@@ -74,13 +74,11 @@ describe('마지막 요청 상태', () => {
     expect(lastInterruption(p)).toBeUndefined();
   });
 
-  it('작업 표시에는 명령이나 주소 대신 도구의 목적과 활동 인원만 보여 준다', () => {
+  it('이전 대화의 실행 실패에도 오류 원문과 비밀값을 노출하지 않는다', () => {
     const p = project();
-    p.activity.push({ id: 't', at, kind: 'tool', label: '긴 명령', tool: 'Bash' });
-    expect(progressLabel(p)).toBe('명령 실행 중');
-    p.activity.push({ id: 'w', at, kind: 'tool', label: 'https://example.org', tool: 'WebFetch' });
-    expect(progressLabel(p)).toBe('웹 확인 중');
-    p.staff.design = { status: 'working', last: '', task: '비공개', actions: 1 };
-    expect(progressLabel(p)).toBe('팀원 1명 작업 중');
+    const error = { id:'x', role:'assistant' as const, at, text:'오류: launch --password secret' };
+    p.activity.push({ id:'failure', at, kind:'error', label:'실패', detail:'launch --password secret' });
+    expect(failureReply(p,error)).toBe('실행을 완료하지 못했어요. 연결을 확인해 주세요.');
+    expect(failureReply(p,{ ...error,text:'오류: 일반 답변' })).toBeUndefined();
   });
 });

@@ -4,7 +4,7 @@ import { previewKind } from '../lib/preview';
 import { followStage, navigationAt, resolveStage, stageFiles, type Navigation, type Surface } from '../lib/workStage';
 import { useStore } from '../store';
 import type { Project } from '../types';
-import { ChevronIcon, ListIcon } from './Icons';
+import { ChevronIcon, ListIcon, ScreenIcon } from './Icons';
 import { Popover } from './Popover';
 import { StageCanvas } from './StageCanvas';
 import './workStage.css';
@@ -127,11 +127,13 @@ interface Props {
   hidden?: boolean;
   journal: ReactNode;
   officeScope?: boolean;
+  observation: string;
 }
 
-export function WorkStage({ project, busy, hidden, journal, officeScope }: Props) {
+export function WorkStage({ project, busy, hidden, journal, officeScope, observation }: Props) {
   const [menu, setMenu] = useState<HTMLButtonElement | null>(null);
   const [pin, setPin] = useState<Surface | null>(null);
+  const [showJournal, setShowJournal] = useState(false);
   const { files, failed } = useStageFiles(project, busy, !!menu);
   const navigation = useNavigation(project.id, busy, officeScope);
   const focus = useStore(s => s.browserFocus);
@@ -140,14 +142,16 @@ export function WorkStage({ project, busy, hidden, journal, officeScope }: Props
     if (inTauri && !officeScope && previousFocus.current !== focus) {
       setPin({ kind: 'browser' }); // Explicit link click from a chat or journal.
       setMenu(null);
+      setShowJournal(false);
     }
     previousFocus.current = focus;
   }, [focus, officeScope]);
   useEffect(() => { if (hidden) setMenu(null); }, [hidden]);
 
-  const auto = useMemo(() => followStage(project, files, navigation), [project, files, navigation]);
-  const current = resolveStage(auto, pin, files);
-  useEffect(() => { if (pin && pin !== current) setPin(null); }, [pin, current]);
+  const auto = useMemo(() => followStage(project, files, navigation, officeScope), [project, files, navigation, officeScope]);
+  const followed = resolveStage(auto, pin, files);
+  useEffect(() => { if (pin && pin !== followed) setPin(null); }, [pin, followed]);
+  const current: Surface = showJournal ? { kind: 'journal' } : followed;
 
   const path = current.kind === 'file' ? current.path : '';
   const [shown, setShown] = useState<{ project: string; surface: Surface }>();
@@ -157,8 +161,7 @@ export function WorkStage({ project, busy, hidden, journal, officeScope }: Props
   const displayed = displayedSurface(current, shown?.project === project.dir ? shown.surface : { kind: 'journal' }, files);
   const displayedPath = displayed.kind === 'file' ? displayed.path : '';
   const displayedKind = displayed.kind === 'file' ? previewKind(displayed.path) : displayed.kind;
-  const status = pin ? officeScope && pin.kind === 'browser' ? '공유 화면 · 이 작업과 별도' : '화면 고정' : busy ? '작업 따라가는 중'
-    : project.activity.at(-1)?.kind === 'error' ? '중단됨' : '';
+  const status = !showJournal && pin?.kind === 'browser' && officeScope ? '공유 브라우저 · 이 작업과 별도' : observation;
   const resume = pin ? '작업 따라가기' : '이 화면 고정';
   const web = auto.kind === 'file' && previewKind(auto.path) === 'web' ? auto.path : '';
   const closeMenu = () => { setMenu(null); menu?.focus(); };
@@ -171,12 +174,14 @@ export function WorkStage({ project, busy, hidden, journal, officeScope }: Props
           {displayedPath && <span className="stage-file">{displayedPath.split('/').pop()}</span>}
           <ChevronIcon />
         </button>
-        <span className="stage-status" role="status" aria-atomic="true" data-following={busy && !pin}>
-          {busy && !pin && <i />}{status}
+        <span className="stage-status" role="status" aria-atomic="true" data-following={busy && !pin && !showJournal}>
+          {busy && !pin && !showJournal && <i />}<span>{displayedKind === 'journal' ? '' : status}</span>
         </span>
-        {displayedKind !== 'journal' && <button className="stage-action" title="작업 기록" aria-label="작업 기록"
-          onClick={() => setPin({ kind: 'journal' })}><ListIcon /></button>}
-        <button className="stage-action stage-pin" title={resume} aria-label={resume} aria-pressed={!!pin}
+        {(showJournal || followed.kind !== 'journal') && <button className="stage-action stage-narrative" type="button"
+          title={showJournal ? '미리보기로 돌아가기' : '진행 보기'} aria-label={showJournal ? '미리보기로 돌아가기' : '진행 보기'}
+          onClick={() => setShowJournal(open => !open)}>{showJournal ? <ScreenIcon /> : <ListIcon />}
+          <span>{showJournal ? '미리보기' : '진행 보기'}</span></button>}
+        {!showJournal && followed.kind !== 'journal' && <button className="stage-action stage-pin" title={resume} aria-label={resume} aria-pressed={!!pin}
           onClick={() => setPin(pin ? null : displayed)}>
           {pin ? <>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
@@ -189,10 +194,11 @@ export function WorkStage({ project, busy, hidden, journal, officeScope }: Props
               <path d="M14 3l7 7-2 1-2-1-4 5-1 4-7-7 4-1 5-4-1-2 1-2ZM8.5 15.5 3 21" />
             </svg>
           )}
-        </button>
+        </button>}
         {menu && !hidden && (
           <Popover anchor={menu} onClose={closeMenu}>
-            <Sources files={files} current={displayed} failed={failed} officeScope={officeScope} select={s => { setPin(s); closeMenu(); }} />
+            <Sources files={files} current={displayed} failed={failed} officeScope={officeScope}
+              select={s => { setShowJournal(s.kind === 'journal'); if (s.kind !== 'journal') setPin(s); closeMenu(); }} />
           </Popover>
         )}
       </header>

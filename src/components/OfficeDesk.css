@@ -34,7 +34,7 @@
 .office-presence[data-home] .personal-agent--presence { width: 94px; height: 75px; }
 .office-sr-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .office-start h1 { font-size: clamp(27px, 3.4vw, 35px); font-weight: 660; line-height: 1.19; letter-spacing: -.045em; margin: 0 0 17px; text-align: center; }
-.office-compose { --compose-inset: 24px; width: 100%; max-width: 800px; margin: 0 auto; padding: 8px var(--compose-inset) max(20px, env(safe-area-inset-bottom)); flex: none; }
+.office-compose { --compose-inset: 24px; width: 100%; max-width: 704px; margin: 0 auto; padding: 8px var(--compose-inset) max(20px, env(safe-area-inset-bottom)); flex: none; }
 .office-compose.hero-compose { padding: 0; }
 .office-thread .office-compose .composer {
   --edge-radius: 19px; --action-size: 36px; display: flex; flex-direction: column;
@@ -78,7 +78,7 @@
 .office-recent-all { flex: none; }
 .office-recent-all svg { width: 12px; height: 12px; }
 
-.office-desk.with-stage { grid-template-columns: minmax(0, 1fr) clamp(370px, 38vw, 528px); }
+.office-desk.with-stage { grid-template-columns: minmax(0, 1fr) clamp(380px, 31vw, 440px); }
 .office-desk.stage-full { grid-template-columns: minmax(0, 1fr); }
 .office-desk.with-stage:not(.stage-full) .office-thread { background: var(--bg); }
 .office-desk.with-stage .office-compose { --compose-inset: var(--office-gutter); }
@@ -87,9 +87,15 @@
 .office-preview-title { padding-inline: 6px 3px; }
 .office-preview-title b { margin-inline-end: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .office-preview-title .iconbtn { color: var(--dim); }
+.office-stage-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none;
+  min-height: 34px; padding: 4px 6px; border: 0; border-radius: 8px; background: transparent; color: var(--dim); font-size: 12px; font-weight: 610; }
+.office-stage-secondary:is(:hover,[aria-expanded=true]) { background: var(--accent-wash); color: var(--text); }
+.office-stage-secondary > svg { flex: none; }
+.office-stage-secondary.stage-back { color: var(--accent); }
+.office-preview-title:has(.stage-back) { gap: 4px; }
 .office-preview .progress { height: 100%; min-height: 0; overflow: hidden; border-radius: 15px; border: 1px solid var(--hair); }
 .office-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
-.office-messages { width: min(100%, 800px); margin: 0 auto; padding: 0 24px 22px; }
+.office-messages { width: min(100%, 704px); margin: 0 auto; padding: 0 24px 22px; }
 .office-desk.with-stage .office-messages { padding-inline: var(--office-gutter); }
 .office-turn { padding-top: 9px; min-width: 0; }
 .office-turn + .office-turn { margin-top: 27px; }
@@ -154,6 +160,9 @@
   .office-start { width: calc(100% - 32px); padding-block: 14px clamp(28px, 11dvh, 75px); }
   .office-recent { column-gap: 4px; }
   .office-desk { --office-gutter: 9px; }
+  .office-preview-title { padding-inline: 0; }
+  .office-preview-title > button[aria-haspopup="dialog"] > span { display: none; }
+  .office-preview-title > button[aria-haspopup="dialog"] { min-width: 32px; }
   .office-presence { height: 48px; padding-top: 1px; }
   .office-persona-button .personal-agent--presence { width: 51px; height: 43px; }
   .office-presence[data-home] { height: auto; margin-bottom: 13px; }
@@ -177,6 +186,7 @@
   .office-thread .office-compose .composer { --action-size: 44px; }
   .office-scope, .office-detail-actions button, .office-task-actions .iconbtn, .office-task-action, .office-task-options button, .office-recent button { min-height: 44px; }
   .office-task-actions .iconbtn { width: 44px; }
+  .office-stage-secondary, .office-preview-title .iconbtn { min-height: 44px; min-width: 44px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .office-preview { animation: office-stage-in 145ms ease-out; }

@@ -11,7 +11,7 @@ import { Composer, type Attachment } from './Composer';
 import { Confirm } from './Confirm';
 import { Popover } from './Popover';
 import { clearDraft, currentDraftId, draftId, readDraft, updateDraft, useDraft } from './chatDrafts';
-import { lastInterruption, progressLabel } from './chatStatus';
+import { failureReply, lastInterruption } from './chatStatus';
 import './Chat.css';
 
 const when = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -222,14 +222,16 @@ function Conversation({ project, expanded, focusOnOpen, onExpand, onEngineOverla
             {!!project.history?.length && <p>이 방울의 파일은 그대로 남아요.</p>}
             {!!project.history?.length && <button onClick={() => setList(true)}>지난 대화 보기<ChevronIcon /></button>}
           </div>}
-          {project.messages.map(m => (
+          {project.messages.map(m => {
+            const failure = failureReply(project, m);
+            return (
             <div key={m.id} className={`msg ${m.role}`} role="group" aria-label={m.role === 'user' ? '내 메시지' : '답변'}>
-              {m.role === 'user' ? m.text : m === last && interruption === 'failed'
-                ? <p className="failure" role="alert">{m.text.slice(4)}</p>
+              {m.role === 'user' ? m.text : failure
+                ? <p className="failure" role={m === last ? 'alert' : undefined}>{failure}</p>
                 : <Answer text={m.text} summary={active && m === last} />}
               {!!m.files?.length && <div className="msgfiles">{m.files.map(f => <span key={f.path} className="filechip" title={f.path}><ClipIcon />{f.name}</span>)}</div>}
             </div>
-          ))}
+          ); })}
           {interruption && <div className="chat-interrupted" role="status">
             <span>{interruption === 'stopped' ? '작업을 중지했어요.' : '요청을 완료하지 못했어요.'}</span>
             {draftEmpty && (interruption === 'stopped' || (lastUser && !lastUser.files?.length && !lastUser.text.includes('••••'))) &&
@@ -254,7 +256,7 @@ function Conversation({ project, expanded, focusOnOpen, onExpand, onEngineOverla
         onChange={value => updateDraft(id, { text: value })}
         active={active}
         pulseTone={pulseColors(settings.persona)}
-        progress={active ? progressLabel(project) : undefined}
+        progress={active ? '응답 작성 중' : undefined}
         stopping={stopping}
         sending={sending}
         provider="엔진" providerControl={<EnginePicker project={project} direct onOpen={onEngineOverlay} onSettings={onEngineSettings} />}

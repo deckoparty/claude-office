@@ -44,6 +44,14 @@ describe('중앙 작업 화면', () => {
     expect(follow([edit(11, 'first.md'), event(12, { kind: 'error' })], files)).toEqual({ kind: 'journal' });
   });
 
+  it('메인 작업은 정확히 그 실행이 편집한 파일만 자동으로 열고 로그·비밀은 목록에도 올리지 않는다', () => {
+    const inventory = ['output/report.html','logs/build.log','secret.json','private.pem','.git/config','auth-test.ts','tokenizer.ts'].map(name => entry(name,12));
+    const clean = stageFiles(inventory);
+    expect(clean.map(f => f.path)).toEqual(['output/report.html','tokenizer.ts']);
+    expect(followStage({ dir:'projects/drop', activity:[request] }, clean, null, true)).toEqual({kind:'journal'});
+    expect(followStage({ dir:'projects/drop', activity:[request,edit(11,'output/report.html')] }, clean, null, true)).toEqual({kind:'file',path:'output/report.html'});
+  });
+
   it('상대 경로 편집은 정적 웹사이트를 유지하고 서버 코드 편집은 코드를 보여 준다', () => {
     const files = ['index.html', 'demo/index.html', 'demo/report.html', 'demo/styles/main.css', 'server/api.js'].map(p => entry(p));
     expect(follow([edit(12, './demo/styles/main.css')], files)).toEqual({ kind: 'file', path: 'demo/index.html' });

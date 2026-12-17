@@ -13,7 +13,19 @@ const file = (path: string): Surface => ({ kind: 'file', path });
 const webSource = /\.(?:[cm]?[jt]sx?|css|less|s[ac]ss|vue|svelte|astro|html?)$/i;
 
 export function stageFiles(entries: FileEntry[]) {
-  return entries.filter(f => !f.is_dir).sort((a, b) => b.modified - a.modified || a.path.localeCompare(b.path));
+  return entries.filter(f => !f.is_dir && publicPreviewPath(f.path))
+    .sort((a, b) => b.modified - a.modified || a.path.localeCompare(b.path));
+}
+
+/** The observer shouldn't automatically put credential/config or raw logs on
+ * the work surface. User-authored results in the approved workspace are still
+ * available; this is a presentation filter, not a replacement for native ACLs. */
+export function publicPreviewPath(path: string) {
+  const clean = path.replaceAll('\\', '/').toLowerCase();
+  if (!clean || /^[a-z]:|^\//.test(clean) || /[\x00-\x1f]/.test(clean)) return false;
+  return !clean.split('/').some(part => !part || part.startsWith('.') ||
+    /^(?:secrets?|credentials?|passwords?|private[-_ ]?keys?|tokens?|auth|logs?)(?:$|[._ -])/i.test(part) ||
+    /\.(?:pem|pfx|p12|key|keystore|log|jsonl)(?:$|\.)/.test(part));
 }
 
 // On Windows Claude frequently returns an absolute path, even for app-created
@@ -62,12 +74,12 @@ export function currentRequest(activity: Activity[]) {
 
 /** Most recent meaningful visual action wins. Auxiliary reads, delegate handoffs,
  * tests and project bookkeeping must not constantly steal the main panel. */
-export function followStage(project: Session, files: FileEntry[], page: Navigation | null): Surface {
+export function followStage(project: Session, files: FileEntry[], page: Navigation | null, exactReceipt = false): Surface {
   const request = currentRequest(project.activity);
   if (!request.length || request.at(-1)?.kind === 'error') return journal;
   const start = Date.parse(request[0].at);
   const end = request.at(-1)?.kind === 'done' ? Date.parse(request.at(-1)!.at) : Infinity;
-  const paths = new Map(files.filter(f => autoFile(f.path)).map(f => [f.path.toLowerCase(), f.path]));
+  const paths = new Map(files.filter(f => publicPreviewPath(f.path) && autoFile(f.path)).map(f => [f.path.toLowerCase(), f.path]));
   const edits = request.flatMap(event => {
     const path = editPath(event, project.dir, paths);
     return path ? [{ path, at: Date.parse(event.at) }] : [];
@@ -76,7 +88,7 @@ export function followStage(project: Session, files: FileEntry[], page: Navigati
 
   // Some agents generate slides or images via shell scripts. Use the filesystem
   // timestamp (seconds, not ms), never a command string or an earlier session's files.
-  const generated = files.find(f => {
+  const generated = exactReceipt ? undefined : files.find(f => {
     const kind = previewKind(f.path);
     return paths.has(f.path.toLowerCase()) && (kind === 'image' || kind === 'slides' || kind === 'web' ||
       (kind === 'document' && /^output\//i.test(f.path))) &&

@@ -36,7 +36,8 @@
 .stage-status {
   display: flex;
   align-items: center;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   gap: 6px;
   margin-inline-start: auto;
   padding-inline: 6px;
@@ -45,8 +46,10 @@
   font-size: 12px;
 }
 .stage-status[data-following=true] { color: var(--text); }
-.stage-status i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.stage-status span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.stage-status i { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--accent); }
 .stage-action { flex: none; justify-content: center; }
+.stage-bar .stage-narrative { gap: 5px; font-weight: 610; color: var(--accent); }
 .stage-bar .stage-pin[aria-pressed=true] {
   font-size: 12px;
   font-weight: 600;
@@ -82,12 +85,16 @@
 .stage-choices small { font-size: 11px; color: var(--dim); }
 @container work-stage (width < 440px) {
   .stage-bar { padding: 0 6px; gap: 0; }
-  .stage-status { font-size: 0; gap: 0; padding-inline: 5px; }
+  .stage-status { gap: 4px; padding-inline: 3px; font-size: 11px; }
   .stage-bar .stage-action { min-width: 36px; height: 38px; }
 }
 @container work-stage (width < 320px) {
-  .stage-status { padding-inline: 0; }
+  .stage-status { padding-inline: 2px; }
+  .stage-narrative span { display: none; }
   .stage-bar button { gap: 3px; padding-inline: 5px; }
+}
+@media (pointer: coarse) {
+  .stage-bar .stage-action { min-width: 44px; height: 44px; }
 }
 
 /* The bar stays still. Only a new, ready surface participates in the handoff. */

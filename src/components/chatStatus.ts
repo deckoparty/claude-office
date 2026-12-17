@@ -1,4 +1,4 @@
-import type { Project } from '../types';
+import type { ChatMessage, Project } from '../types';
 
 // The activity log is shared between chats. Never show a stopped request
 // belonging to a different conversation after a history switch.
@@ -15,18 +15,13 @@ export function lastInterruption(project: Project) {
   if (reply?.role === 'assistant' && reply.text === '오류: ' + event.detail) return 'failed';
 }
 
-// Do not duplicate raw commands, paths, search queries or URLs from the log.
-export function progressLabel(project: Project) {
-  const working = Object.values(project.staff).filter(s => s.status === 'working').length;
-  if (working) return '팀원 ' + working + '명 작업 중';
-  const event = project.activity.at(-1);
-  if (event?.kind === 'tool') {
-    switch (event.tool) {
-      case 'Read': case 'Grep': case 'Glob': return '파일 확인 중';
-      case 'Write': case 'Edit': return '파일 편집 중';
-      case 'WebFetch': case 'WebSearch': return '웹 확인 중';
-      case 'Bash': return '명령 실행 중';
-    }
+/** Older transcripts store the exception as a legacy assistant bubble. Keep
+ * the failure marker, but never replay process output (including in history). */
+export function failureReply(project: Project, message: ChatMessage): string | undefined {
+  if (message.role !== 'assistant' || !message.text.startsWith('오류: ')) return;
+  const time = Date.parse(message.at);
+  if (project.activity.some(event => event.kind === 'error' && event.label === '실패' &&
+    message.text === '오류: ' + event.detail && Math.abs(time - Date.parse(event.at)) < 1000)) {
+    return '실행을 완료하지 못했어요. 연결을 확인해 주세요.';
   }
-  return project.messages.at(-1)?.role === 'user' ? '답변 대기 중' : '작업 중';
 }
