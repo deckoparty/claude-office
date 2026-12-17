@@ -5,6 +5,7 @@ import { buildJournal } from '../lib/journal';
 import type { Project } from '../types';
 import { Team } from './Team';
 import { WorkStage } from './WorkStage';
+import { conversationEngine } from '../lib/providers';
 import { ChevronIcon } from './Icons';
 
 
@@ -14,7 +15,7 @@ const time = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'nu
 
 /** 진행 = 업무일지: 요청마다 한 일을 묶어 보여 준다. 화살표로 펼치면 정리한 내용과 세부 내역이 나온다. */
 function Journal({ project, busy, requestId }: { project: Project; busy: boolean; requestId?: string }) {
-  const team = useStore((s) => s.settings.team && s.settings.provider === 'claude');
+  const team = useStore((s) => s.settings.team && conversationEngine(s.settings.engine, project) === 'claude');
   const entries = useMemo(() => buildJournal(requestId ? project.activity.filter(a => a.req === requestId) : project.activity, busy), [project.activity, busy, requestId]);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   useEffect(() => { setOpen({}); }, [project.id]);

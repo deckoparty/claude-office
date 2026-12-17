@@ -116,6 +116,7 @@ function OfficeRecovery({ retry }: { retry: () => Promise<void> }) {
 export default function App() {
   const { ready, loadError, init, data, running, view, workFrom, activeId, settings: preferences, goHome, goLibrary, openSession, deleteSession, renameSession, browserFocus, dismissAsk } = useStore();
   const [usageOverlay, setUsageOverlay] = useState(false);
+  const [engineOverlay, setEngineOverlay] = useState(false);
   const [newSpace, setNewSpace] = useState<{ section: string; target?: 'folder' } | null>(null);
   const startNew = (section: string, target?: 'folder') => setNewSpace({ section, target });
   const searchButton = useRef<HTMLButtonElement>(null);
@@ -177,7 +178,7 @@ export default function App() {
     return () => { disposed = true; unlisten?.(); };
   }, []);
 
-  useEffect(() => { setSessions(null); setMenu(null); setExpanded(false); setProjectSearch(null); }, [activeId, view, compact, phone]);
+  useEffect(() => { setSessions(null); setMenu(null); setExpanded(false); setProjectSearch(null); setEngineOverlay(false); }, [activeId, view, compact, phone]);
   useEffect(() => { setExpanded(false); }, [browserFocus]);
   useLayoutEffect(() => {
     if (view === 'library') libraryHeading.current?.focus({ preventScroll: true });
@@ -212,7 +213,7 @@ export default function App() {
   // Do not interrupt a user dialog with an agent's information prompt.
   const modal = ask ? 'confirm' : newSpace !== null ? 'new' : settings ? 'settings' : inWork && project.ask?.length ? 'information' : null;
   const backToList = inWork && workFrom === 'library';
-  const overlay = !!(modal || menu || sessions || projectSearch || usageOverlay);
+  const overlay = !!(modal || menu || sessions || projectSearch || usageOverlay || engineOverlay);
   const closeModal = () => {
     if (modal === 'confirm') { setAsk(null); closePrompt.current = false; }
     if (modal === 'new') setNewSpace(null);
@@ -257,7 +258,7 @@ export default function App() {
                   <rect x="2" y="3" width="16" height="14" rx="2.5" /><path d="M8 3v14" />
                 </svg>
               </button>
-              {sessions && <Popover anchor={sessions} focusWithin onClose={() => setSessions(null)}>{sessionList}</Popover>}
+              {sessions && <Popover anchor={sessions} focusWithin adaptive onClose={() => setSessions(null)}>{sessionList}</Popover>}
               {!panelOpen && <IconButton label="새 방울" onClick={() => startNew(project.sectionId)}><PlusIcon /></IconButton>}
             </>}
             {view !== 'library' && <button ref={searchButton} type="button" className="iconbtn" aria-label="방울 검색" title="방울 검색"
@@ -298,10 +299,11 @@ export default function App() {
             <main className="center" hidden={chatOpen}>
               <Progress key={project.id} project={project} hidden={chatOpen || overlay} />
             </main>
-            <Chat project={project} expanded={chatOpen} onExpand={phone ? () => setExpanded(!expanded) : undefined} />
+            <Chat project={project} onEngineOverlay={setEngineOverlay} onEngineSettings={() => setSettings('engines')} expanded={chatOpen} onExpand={phone ? () => setExpanded(!expanded) : undefined} />
           </div>
         ) : null}
 
+        <div className="shell-floats" />
         <UsageBar />
       </div>
       {modal && <ModalScope key={modal} close={closeModal} restore={lastShellFocus.current}>

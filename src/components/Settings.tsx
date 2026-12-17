@@ -9,7 +9,7 @@ import { FolderIcon } from './Icons';
 import './SpaceSettings.css';
 
 const TABS = [
-  { id: 'agent', name: '내 에이전트' }, { id: 'engines', name: '실행기' },
+  { id: 'agent', name: '내 에이전트' }, { id: 'engines', name: '엔진' },
   { id: 'general', name: '일반' }, { id: 'store', name: '저장·복구' },
 ] as const;
 export type SettingsTab = (typeof TABS)[number]['id'];
@@ -22,7 +22,7 @@ export function Settings({ close, theme, setTheme, initial = 'general' }: { clos
   const { data, settings, setSettings, goHome } = useStore();
   const [tab, setTab] = useState<SettingsTab>(initial);
   const [storageNotice, setStorageNotice] = useState('');
-  const notClaude = settings.provider !== 'claude';
+  const notClaude = settings.engine !== 'claude' && !data.projects.some(p => p.engine === 'claude' || p.agent === 'claude');
   const pending = data.office?.flatMap(t => t.runs).filter(r => r.state === 'interrupted').length ?? 0;
 
   return <div className="overlay" onMouseDown={e => e.target === e.currentTarget && close()}>

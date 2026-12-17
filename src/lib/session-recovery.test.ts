@@ -26,7 +26,7 @@ function init() {
     version: 3, sections: [{ id: 's', name: '프로젝트' }], projects: [oldProject()], today: ['existing'],
     usage: { inputTokens: 17, outputTokens: 3, cacheTokens: 0, costUsd: .17, runs: 1 },
   };
-  useStore.setState({ view: 'home', activeId: 'existing', running: [], data });
+  useStore.setState({ view: 'home', activeId: 'existing', running: [], data, settings: { ...get().settings, engine: 'claude' } });
 }
 
 beforeEach(() => {
@@ -58,6 +58,38 @@ describe('recoverable session creation', () => {
     expect(runChat).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(300);
     expect(saveData.mock.lastCall?.[0].projects[0].dir).toBe(folder);
+  });
+
+  it('keeps an existing thread on its actual engine and uses the saved Drop override for a new one', async () => {
+    const target = get().data.projects[0];
+    target.sessionId = 'claude-thread'; target.agent = 'claude'; target.engine = 'codex';
+    await get().send(target.id, '이어서 작업');
+    expect(runChat).toHaveBeenLastCalledWith(expect.objectContaining({ provider: 'claude', resume: 'claude-thread' }));
+    get().newChat(target.id);
+    await get().send(target.id, '새 대화');
+    expect(runChat).toHaveBeenLastCalledWith(expect.objectContaining({ provider: 'codex', resume: undefined }));
+    await get().setDropEngine(target.id);
+    get().newChat(target.id);
+    await get().send(target.id, '기본 엔진 대화');
+    expect(runChat).toHaveBeenLastCalledWith(expect.objectContaining({ provider: 'claude', resume: undefined }));
+  });
+
+  it('restores the last engine if the override cannot be saved, and permits retrying', async () => {
+    const target = get().data.projects[0];
+    saveData.mockRejectedValueOnce(new Error('write failed'));
+    await expect(get().setDropEngine(target.id, 'codex')).rejects.toThrow('write failed');
+    expect(get().data.projects[0].engine).toBeUndefined();
+    expect(get().saveError).toBe(true);
+    await get().setDropEngine(target.id, 'codex');
+    expect(saveData.mock.lastCall?.[0].projects[0].engine).toBe('codex');
+    expect(get().saveError).toBe(false);
+  });
+
+  it('does not create a work folder as a side effect of an unsendable first prompt', async () => {
+    useStore.setState({ settings: { ...get().settings, engine: null } });
+    await expect(get().createSession({ ...base, title: '초안', prompt: '아직 보낼 수 없음' })).rejects.toThrow('기본 엔진');
+    expect(ensureProjectDir).not.toHaveBeenCalled();
+    expect(runChat).not.toHaveBeenCalled();
   });
 
   it('does not launch a run if a pasted path is the whole request', async () => {

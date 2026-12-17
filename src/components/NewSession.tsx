@@ -32,8 +32,8 @@ export function NewSessionDialog({ sectionId, close, focusTarget }: Props) {
   const linked = folder || (ignoredPath !== inferred ? inferred : undefined);
   const savedName = prompt.trim() || linked ? titleFrom(prompt, linked) : '';
   const willRun = needsSessionRun(prompt, linked);
-  const resume = !!linked && willRun && settings.provider === 'claude';
-  const ready = canCreateSpace(title, prompt, linked) && (newSec !== null ? !!newSec.trim() : !!section);
+  const resume = !!linked && willRun && settings.engine === 'claude';
+  const ready = (!willRun || !!settings.engine) && canCreateSpace(title, prompt, linked) && (newSec !== null ? !!newSec.trim() : !!section);
   const locked = busy || picking;
 
   const chooseFolder = async () => {
@@ -105,7 +105,7 @@ export function NewSessionDialog({ sectionId, close, focusTarget }: Props) {
         <div className="session-paper">
           <textarea id="space-first-task" value={prompt} onChange={e => { setPrompt(e.target.value); setError(''); }}
             placeholder="만들자마자 맡길 일이 있으면 적어 주세요." aria-label="첫 요청 (선택)" />
-          {willRun && <div className="session-paper-tools"><span>만들고 바로 실행</span><b>{providerName(settings.provider)}</b></div>}
+          {willRun && <div className="session-paper-tools"><span>{settings.engine ? '만들고 바로 실행' : '먼저 설정에서 기본 엔진을 골라 주세요.'}</span>{settings.engine && <b>{providerName(settings.engine)}</b>}</div>}
         </div>
         {resume && <SettingSwitch className="session-resume" title="이 폴더의 이전 Claude 대화 이어가기" checked={cont} onChange={setCont} />}
       </fieldset>

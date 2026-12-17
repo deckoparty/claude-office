@@ -34,3 +34,15 @@ export function connectionLabel(engine: Engine, known: { installed: boolean } | 
   if (!known) return '확인 중';
   return known.installed ? '설치 감지' : '설치 필요';
 }
+
+interface ProjectEngineChoice { engine?: Provider; sessionId?: string; agent?: Provider }
+
+export function chosenEngine(byDefault: OfficeProvider | null, drop?: ProjectEngineChoice): Provider | null {
+  return allowsDirect(drop?.engine) ? drop.engine : byDefault;
+}
+
+/** A real thread ID and its engine are indivisible, even when a preference has changed. */
+export function conversationEngine(byDefault: OfficeProvider | null, drop?: ProjectEngineChoice): Provider | null {
+  if (!drop?.sessionId) return chosenEngine(byDefault, drop);
+  return allowsDirect(drop.agent) ? drop.agent : 'claude'; // Legacy thread IDs came from Claude.
+}

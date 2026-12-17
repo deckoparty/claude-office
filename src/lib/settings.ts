@@ -1,27 +1,25 @@
 import type { RunOptions } from './profiles';
 import { DEFAULT_PROFILE, readAgentProfile, type AgentProfile } from './persona';
 
-import { allowsDirect, allowsOffice, type OfficeProvider, type Provider } from './providers';
+import { allowsOffice, type OfficeProvider } from './providers';
 export { providerName, type Provider } from './providers';
 
 export interface Settings extends RunOptions {
-  provider: Provider;
-  /** New main requests only. A queued or resumed run never re-resolves this. */
-  officeProvider: OfficeProvider | null;
+  /** Default for new conversation turns. Active and resumed threads keep their receipts. */
+  engine: OfficeProvider | null;
   persona: AgentProfile;
 }
 
 const KEY = 'claude-office/settings';
-export const DEFAULT_SETTINGS: Settings = { team: false, saver: true, provider: 'claude', officeProvider: null, persona: DEFAULT_PROFILE };
+export const DEFAULT_SETTINGS: Settings = { team: false, saver: true, engine: null, persona: DEFAULT_PROFILE };
 
 export function readSettings(value: unknown): Settings {
   if (!value || typeof value !== 'object') return DEFAULT_SETTINGS;
   const raw = value as Record<string, unknown>;
   // Preserve an older saved choice, but don't silently bind a fresh install to Claude.
-  const main = Object.hasOwn(raw, 'officeProvider') ? raw.officeProvider : raw.provider;
+  const saved = Object.hasOwn(raw, 'engine') ? raw.engine : Object.hasOwn(raw, 'officeProvider') ? raw.officeProvider : raw.provider;
   return { team: raw.team === true, saver: raw.saver !== false,
-    provider: allowsDirect(raw.provider) ? raw.provider : DEFAULT_SETTINGS.provider,
-    officeProvider: allowsOffice(main) ? main : null,
+    engine: allowsOffice(saved) ? saved : null,
     persona: readAgentProfile(raw.persona) };
 }
 

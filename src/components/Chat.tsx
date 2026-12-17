@@ -2,8 +2,9 @@ import { pulseColors } from '../lib/pulseColor';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import type { Project, SavedChat } from '../types';
-import { providerName } from '../lib/settings';
-import { saveAttachment } from '../lib/bridge';
+import { conversationEngine, providerName } from '../lib/providers';
+import { EnginePicker } from './EngineSettings';
+import { inTauri, saveAttachment } from '../lib/bridge';
 import { Answer } from './Answer';
 import { ChevronIcon, ClipIcon, CloseIcon, HistoryIcon, PlusIcon, TrashIcon } from './Icons';
 import { Composer, type Attachment } from './Composer';
@@ -61,14 +62,16 @@ interface ChatProps {
   project: Project;
   expanded?: boolean;
   onExpand?: () => void;
+  onEngineOverlay?: (open: boolean) => void;
+  onEngineSettings?: () => void;
 }
 
 export function Chat(props: ChatProps) {
   return <Conversation key={props.project.id} {...props} />;
 }
 
-function Conversation({ project, expanded, onExpand }: ChatProps) {
-  const { send, stop, running, agents, settings, newChat, openChat, deleteChat } = useStore();
+function Conversation({ project, expanded, onExpand, onEngineOverlay, onEngineSettings }: ChatProps) {
+  const { send, stop, running, settings, newChat, openChat, deleteChat } = useStore();
   const id = currentDraftId(project);
   const { text, pending, sending, notice } = useDraft(id);
   const [list, setList] = useState(false);
@@ -117,18 +120,24 @@ function Conversation({ project, expanded, onExpand }: ChatProps) {
   const submit = async () => {
     const draft = readDraft(id);
     if ((!draft.text.trim() && !draft.pending.length) || active || draft.sending) return;
+    const snapshot = useStore.getState();
+    const engine = conversationEngine(snapshot.settings.engine, project);
+    if (!engine || inTauri && !snapshot.agents[engine]?.installed) {
+      updateDraft(id, { notice: engine ? providerName(engine) + ' 설치를 확인해 주세요.' : '입력창에서 엔진을 먼저 골라 주세요.' });
+      return;
+    }
     updateDraft(id, { sending: true, notice: '' });
     try {
       const files: { name: string; path: string }[] = [];
       for (const p of draft.pending) files.push({ name: p.file.name, path: await saveAttachment(project.dir, p.file) });
       const state = useStore.getState();
       const target = state.data.projects.find(p => p.id === project.id);
-      if (!target || currentDraftId(target) !== id || state.running.includes(project.id)) {
-        if (readDraft(id).sending) updateDraft(id, { sending: false, notice: '대화가 바뀌어 전송하지 않았어요. 초안을 확인해 주세요.' });
+      if (!target || currentDraftId(target) !== id || state.running.includes(project.id) || conversationEngine(state.settings.engine, target) !== engine) {
+        if (readDraft(id).sending) updateDraft(id, { sending: false, notice: '대화나 엔진이 바뀌어 전송하지 않았어요. 초안을 확인해 주세요.' });
         return;
       }
       clearDraft(id);
-      void send(project.id, draft.text.trim(), { files });
+      void send(project.id, draft.text.trim(), { files }).catch(() => updateDraft(id, { text: draft.text, pending: draft.pending, notice: '엔진을 확인해 주세요. 초안은 남겨 두었어요.' }));
     } catch (e) {
       if (readDraft(id).sending) updateDraft(id, { sending: false, notice: '파일을 저장하지 못했어요: ' + (e instanceof Error ? e.message : String(e)) });
     }
@@ -236,7 +245,7 @@ function Conversation({ project, expanded, onExpand }: ChatProps) {
         progress={active ? progressLabel(project) : undefined}
         stopping={stopping}
         sending={sending}
-        provider={agents[settings.provider]?.installed ? providerName(settings.provider) : '미리보기'}
+        provider="엔진" providerControl={<EnginePicker project={project} direct onOpen={onEngineOverlay} onSettings={onEngineSettings} />}
         attachments={pending}
         onFiles={add}
         onRemove={fileId => updateDraft(id, { pending: pending.filter(item => item.id !== fileId) })}

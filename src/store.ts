@@ -5,7 +5,7 @@ import type { Activity, AskField, OfficeData, Phase, Project, RateLimit, SavedCh
 import { agentStatus, browserInfo, ensureProjectDir, loadData, runChat, saveData, type AgentStatus } from './lib/bridge';
 import { ALLOWED, TOOLS, buildGuide, kickoffPrompt, roleForPhase, roleFromDescription, rolesOf, type RunOptions } from './lib/profiles';
 import { limitsFor, loadSettings, saveSettings, type Settings } from './lib/settings';
-import { ENGINES, type EngineId } from './lib/providers';
+import { allowsDirect, conversationEngine, ENGINES, type EngineId } from './lib/providers';
 import { createOffice } from './lib/officeController';
 import { canReadOffice } from './lib/officeRuns';
 import { newSpaceIdentity, readSpaceIdentity, spaceIdentityFor, spaceIdentityKey } from './lib/spaceIdentity';
@@ -169,6 +169,7 @@ interface Store {
   deleteSection: (id: string) => void;
   moveSession: (id: string, sectionId: string) => void;
   renameSession: (id: string, name: string) => void;
+  setDropEngine: (id: string, engine?: Provider) => Promise<void>;
   createSession: (n: NewSession) => Promise<Project>;
   deleteSession: (id: string) => void;
   send: (projectId: string, text: string, opts?: { prompt?: string; resume?: string; files?: { name: string; path: string }[] }) => Promise<void>;
@@ -188,6 +189,7 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
 export const useStore = create<Store>((set, get) => {
   let saving = Promise.resolve();
+  const pendingDropEngine = new Map<string, symbol>();
   const persist = () => {
     clearTimeout(saveTimer);
     const snapshot = get().data;
@@ -209,8 +211,6 @@ export const useStore = create<Store>((set, get) => {
     });
   const act = (id: string, a: Omit<Activity, 'id' | 'at'>) =>
     patch(id, (p) => { p.activity.push({ ...a, id: uid('act'), at: now() }); if (p.activity.length > 300) p.activity.splice(0, p.activity.length - 300); });
-  /** 팀 병렬 작업은 Claude 의 하위 에이전트 기능이라 다른 모델에서는 쓰지 않는다. */
-  const teamOn = () => get().settings.team && get().settings.provider === 'claude';
   const staffOf = (p: Project, who: string) => (p.staff[who] ??= idle());
 
   const countUsage = (provider: Provider, runId: string, requestAt: string, usage: RunUsage) => {
@@ -333,6 +333,27 @@ export const useStore = create<Store>((set, get) => {
     },
     moveSession: (id, sectionId) => patch(id, (p) => void (p.sectionId = sectionId)),
     renameSession: (id, name) => { if (name.trim()) patch(id, (p) => void (p.name = name.trim())); },
+    async setDropEngine(id, engine) {
+      const target = get().data.projects.find(p => p.id === id);
+      if (!target || engine !== undefined && !allowsDirect(engine)) throw new Error('이 방울의 엔진을 바꿀 수 없어요.');
+      if (target.engine === engine) return;
+      const before = target.engine;
+      const change = Symbol();
+      const apply = (value?: Provider) => commit(d => {
+        const p = d.projects.find(p => p.id === id);
+        if (p) { if (value) p.engine = value; else delete p.engine; }
+      });
+      pendingDropEngine.set(id, change);
+      apply(engine);
+      try {
+        await persist();
+      } catch (error) {
+        if (pendingDropEngine.get(id) === change && get().data.projects.some(p => p.id === id)) apply(before);
+        throw error;
+      } finally {
+        if (pendingDropEngine.get(id) === change) pendingDropEngine.delete(id);
+      }
+    },
 
     async createSession(n) {
       const id = uid('proj');
@@ -347,6 +368,7 @@ export const useStore = create<Store>((set, get) => {
       checkSection();
       const name = n.title.trim() || titleFrom(n.prompt, linked);
       const goal = needsSessionRun(n.prompt, linked) ? n.prompt.trim() : '';
+      if (goal && !n.background && !get().settings.engine) throw new Error('먼저 기본 엔진을 골라 주세요.');
       const dir = linked ?? `projects/${slug(name)}-${id.slice(-6)}`;
       try {
         if (linked && !ABSOLUTE_FOLDER.test(linked)) throw new Error();
@@ -368,7 +390,7 @@ export const useStore = create<Store>((set, get) => {
         d.today.push(id);
       });
       if (!n.background) openWork(id);
-      if (goal && !n.background) void get().send(id, goal, { prompt: kickoffPrompt(goal, !!linked), resume: linked && n.continuePrev ? '__continue__' : undefined });
+      if (goal && !n.background) void get().send(id, goal, { prompt: kickoffPrompt(goal, !!linked), resume: linked && n.continuePrev && get().settings.engine === 'claude' ? '__continue__' : undefined }).catch(() => {});
       return project;
     },
 
@@ -411,6 +433,10 @@ export const useStore = create<Store>((set, get) => {
       const project = get().data.projects.find((p) => p.id === projectId);
       const files = opts?.files ?? [];
       if (!project || get().running.includes(projectId) || (!text.trim() && !files.length)) return;
+      const state = get();
+      const provider = conversationEngine(state.settings.engine, project);
+      if (!provider) throw new Error('먼저 사용할 엔진을 골라 주세요.');
+      const cfg = { ...state.settings, provider, team: state.settings.team && provider === 'claude' };
       const shown = text.trim() || '(파일을 보냈어요)';
       const ac = new AbortController();
       controllers.set(projectId, ac);
@@ -429,7 +455,6 @@ export const useStore = create<Store>((set, get) => {
 
       // 첨부 파일은 세션 폴더에 저장돼 있다. 경로만 알려 주고 필요할 때 읽게 한다.
       const attached = files.length ? `\n\n첨부 파일 (이 폴더 안, 필요할 때 읽을 것):\n${files.map((f) => `- ${f.path}`).join('\n')}` : '';
-      const cfg = { ...get().settings, team: teamOn() };
       const { effort, maxBudget } = limitsFor(cfg);
       // 이전에 만든 로그인 스크립트(창을 직접 띄우는 것)를 다시 쓰지 않게, 매 요청마다 짧게 상기시킨다
       const browserNote = get().cdpPort ? `

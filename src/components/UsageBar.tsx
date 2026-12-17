@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { inTauri } from '../lib/bridge';
 import { useStore } from '../store';
-import { allowsDirect, providerName, type Provider } from '../lib/providers';
+import { allowsDirect, conversationEngine, providerName, type Provider } from '../lib/providers';
 import { totalTokens } from '../lib/usage';
 import { CloseIcon, UsageIcon } from './Icons';
 import { Popover } from './Popover';
@@ -14,7 +14,7 @@ const windows: Record<string, string> = { five_hour: '5시간', seven_day: '7일
 
 function useEngineSelection() {
   const main = useStore(s => s.view !== 'work');
-  const engine = useStore(s => main ? s.settings.officeProvider : s.settings.provider);
+  const engine = useStore(s => main ? s.settings.engine : conversationEngine(s.settings.engine, s.data.projects.find(p => p.id === s.activeId)));
   const installation = useStore(s => !engine ? undefined : main ? s.agents[engine]?.office_installed : s.agents[engine]?.installed);
   return { engine, installation };
 }

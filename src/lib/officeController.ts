@@ -2,7 +2,7 @@ import type { OfficeData, Activity, Project, RateLimit } from '../types';
 import { inTauri, officeReceipt, runChat, saveAttachment } from './bridge';
 import { GENERAL_SCOPE, MAX_OFFICE_PARALLEL, asksForOfficeStatus, lastOfficeScope, needsReview, officePlan, recoverOffice, rootsOverlap, summarizeOffice, type OfficeRun } from './officeRuns';
 import { limitsFor } from './settings';
-import { allowsOffice, providerName, type Provider } from './providers';
+import { allowsOffice, chosenEngine, providerName, type Provider } from './providers';
 import type { Settings } from './settings';
 import type { RunUsage } from './usage';
 import { spaceIdentityFor } from './spaceIdentity';
@@ -173,18 +173,24 @@ export function createOffice(io: IO) {
       if (attachments.length > 10 || attachments.some(f => f.size > 25 * 1024 * 1024)) {
         throw new Error('첨부는 한 번에 10개, 파일당 25MB까지 가능해요.');
       }
-      // Snapshot before any background file save. Later settings never change this request.
-      const provider = io.get().settings.officeProvider;
-      if (plan.items.some(i => !i.review)) {
-        if (!allowsOffice(provider)) throw new Error('메인 대화에 사용할 실행기를 먼저 골라 주세요.');
-        if (inTauri && !io.get().installed(provider)) {
+      // Snapshot all engine assignments before the first asynchronous save.
+      const view = io.get();
+      const choices = plan.items.map(item => {
+        const drop = item.project ? view.data.projects.find(p => p.id === item.project) : undefined;
+        const provider = chosenEngine(view.settings.engine, drop);
+        if (item.review) return provider;
+        if (!provider) throw new Error('먼저 기본 엔진을 골라 주세요.');
+        if (!allowsOffice(provider)) throw new Error(providerName(provider) + '는 해당 방울을 직접 열어서 사용해 주세요.');
+        if (inTauri && !view.installed(provider)) {
           throw new Error(providerName(provider) + ' 설치를 확인해 주세요. 다른 실행기로 바꾸지 않았어요.');
         }
-      }
+        return provider;
+      });
       submitting = true;
       try {
         const runs: OfficeRun[] = [];
-        for (const item of plan.items) {
+        for (const [index, item] of plan.items.entries()) {
+          const provider = choices[index];
           const target = item.mode === 'space' ? io.get().data.projects.find(p => p.id === item.project)
             : item.mode === 'create' ? await io.create(item.request) : undefined;
           if (item.mode !== 'conversation' && !target) throw new Error('선택한 방울을 찾을 수 없어요.');

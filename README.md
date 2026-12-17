@@ -6,7 +6,7 @@
 
 ## 실행기
 
-이름과 캐릭터는 실행기와 별개입니다. **메인 대화는 Claude 또는 Codex 중 직접 선택**합니다. 프로젝트 개별 대화는 기존 Claude·Codex·Gemini 어댑터를 유지합니다. 설치 상태 조회는 PATH 파일만 확인하며 명령 실행, 로그인 확인, 계정 변경은 하지 않습니다.
+이름과 캐릭터는 실행기와 별개입니다. **설정 또는 메인 입력창에서 Claude·Codex 중 기본 엔진 하나를 선택**하면 메인 대화와 새 방울에서 함께 사용합니다. 방울을 열고 입력창의 엔진 선택을 눌렀을 때만 해당 방울의 설정을 따로 바꿀 수 있습니다. 개별 방울에서는 Gemini도 사용할 수 있으며, `기본 엔진 사용`으로 돌아올 수 있습니다. 설치 상태 조회는 PATH 파일만 확인하며 명령 실행, 로그인 확인, 계정 변경은 하지 않습니다.
 
 pi는 [공식 RPC](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md), GitHub Copilot은 [CLI JSONL](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference)을 바탕으로 별도 연결을 검토할 수 있습니다. Cursor 역시 실행기 목록에 있지만 설치 감지만 지원합니다. 세 실행기 모두 작업 폴더·도구 제한과 실제 프로토콜을 검증할 때까지 실행 버튼을 열지 않습니다. 설정을 통해 설치 감지, 현재 사용 범위, 연결 준비 중 상태를 구분합니다.
 
@@ -39,7 +39,7 @@ pi는 [공식 RPC](https://github.com/earendil-works/pi/blob/main/packages/codin
 
 ## 모델
 
-설정 → 모델에서 Claude · Codex · Gemini 중 일을 맡길 도구를 고른다. 각각 내 PC에 설치되고 로그인된 CLI(`claude`, `codex`, `gemini`)를 쓰며, 설치되지 않은 모델은 고를 수 없다. 팀 병렬 작업과 사용량 한도 표시는 Claude 에서만 된다. 세션의 이전 대화는 같은 모델일 때만 이어 간다.
+기본 엔진과 방울별 설정은 새 대화에만 적용된다. 이어가는 기존 대화와 복구할 요청은 처음 사용한 엔진을 유지한다. 각 엔진은 내 PC에 설치되고 로그인된 CLI(`claude`, `codex`, `gemini`)를 쓰며, 설치되지 않은 엔진을 대신 실행하지 않는다. 팀 병렬 작업과 사용량 한도 표시는 Claude에서만 된다.
 
 ## 토큰
 

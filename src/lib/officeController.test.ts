@@ -14,7 +14,7 @@ const taskKey = () => 'office_b886f149-23ca-45cf-a2ac-1c37e345b66e';
 let save: ReturnType<typeof vi.fn<() => Promise<void>>>;
 function setup(projects = [target('t', '트윌룸'), target('d', '덱코'), target('l', '덱코랜드')]) {
   const data = { version: 3, projects, sections: [], today: [], usage: { runs: 0, costUsd: 0, inputTokens: 0, outputTokens: 0, cacheTokens: 0 } } as OfficeData;
-  const state = { data, ready: true, running: [] as string[], settings: { provider: 'claude', officeProvider: 'claude', saver:true, team:false, persona: DEFAULT_PROFILE } satisfies Settings as Settings, installed: (_id: Provider) => true };
+  const state = { data, ready: true, running: [] as string[], settings: { engine: 'claude', saver:true, team:false, persona: DEFAULT_PROFILE } satisfies Settings as Settings, installed: (_id: Provider) => true };
   const persist = vi.fn<() => Promise<void>>().mockResolvedValue();
   save = persist;
   let sequence = 0;
@@ -117,11 +117,25 @@ describe('Office worker lifecycle', () => {
 });
 
 describe('main execution without a Claude installation', () => {
+  it('assigns the app default or each explicit Drop override without sharing threads or silently falling back', async () => {
+    const { api, data, state, tasks } = setup();
+    data.projects.find(p => p.id === 't')!.engine = 'codex';
+    state.settings.engine = 'claude';
+    await api.submit('트윌룸 점검. 덱코 정리.');
+    await vi.waitFor(() => expect(tasks().map(r => [r.provider, r.state])).toEqual([['codex','done'],['claude','done']]));
+    state.settings.engine = 'codex';
+    await api.submit('덱코 정리 이어가기');
+    await vi.waitFor(() => expect(tasks().at(-1)).toMatchObject({ provider: 'codex', state: 'done' }));
+    data.projects.find(p => p.id === 't')!.engine = 'gemini';
+    await expect(api.submit('트윌룸 확인')).rejects.toThrow('직접 열어서');
+    expect(runChat).toHaveBeenCalledTimes(3);
+  });
+
   it('starts Codex directly, then resumes the same project and engine after a default change', async () => {
     const { api, state, tasks } = setup();
     const sid = '932ddee7-c219-4bde-9e93-fd1719404c1e';
     state.installed = id => id === 'codex';
-    state.settings.officeProvider = 'codex';
+    state.settings.engine = 'codex';
     runChat.mockImplementationOnce(async req => { req.onSession?.(sid); req.onText?.('첫 요청 확인'); });
     await api.submit('트윌룸 화면 고쳐 줘.');
     await vi.waitFor(() => expect(tasks()[0]).toMatchObject({ provider: 'codex', session: sid, state: 'done' }));
@@ -130,7 +144,7 @@ describe('main execution without a Claude installation', () => {
     await api.submit('트윌룸 이어서 고쳐 줘.');
     await vi.waitFor(() => expect(tasks()[1].state).toBe('error'));
     expect(runChat).toHaveBeenNthCalledWith(2, expect.objectContaining({ provider: 'codex', resume: sid }));
-    state.settings.officeProvider = 'claude';
+    state.settings.engine = 'claude';
     await api.resume(tasks()[1].id);
     await vi.waitFor(() => expect(tasks()[1].state).toBe('done'));
     expect(runChat).toHaveBeenNthCalledWith(3, expect.objectContaining({ provider: 'codex', resume: sid }));
@@ -142,14 +156,14 @@ describe('main execution without a Claude installation', () => {
     const { api, state, tasks } = setup();
     const done = new Map<string, () => void>();
     const session = '932ddee7-c219-4bde-9e93-fd1719404c1e';
-    state.settings.officeProvider = 'codex';
+    state.settings.engine = 'codex';
     runChat.mockImplementation(req => new Promise<void>(resolve => {
       req.onSession?.(session);
       done.set(req.project, resolve);
     }));
     await api.submit('트윌룸 정리. 덱코 편집. 덱코랜드 확인.');
     expect(tasks().map(r => [r.provider, r.state])).toEqual([['codex', 'running'], ['codex', 'running'], ['codex', 'queued']]);
-    state.settings.officeProvider = 'claude';
+    state.settings.engine = 'claude';
     await vi.waitFor(() => expect(runChat).toHaveBeenCalledTimes(2));
     done.get('projects/t')!();
     await vi.waitFor(() => expect(runChat).toHaveBeenCalledTimes(3));
@@ -162,8 +176,8 @@ describe('main execution without a Claude installation', () => {
 
   it('has no default or fallback, and still handles local status and approval holds', async () => {
     const { api, state, data, tasks } = setup();
-    state.settings.officeProvider = null;
-    await expect(api.submit('덱코 문서 수정')).rejects.toThrow('실행기를 먼저 골라');
+    state.settings.engine = null;
+    await expect(api.submit('덱코 문서 수정')).rejects.toThrow('먼저 기본 엔진을 골라');
     await api.submit('덱코 배포 요청');
     expect(tasks()[0]).toMatchObject({ provider: null, state: 'review' });
     await api.submit('현재 작업 현황');
@@ -176,7 +190,7 @@ describe('spaces and general conversation', () => {
   it('allows a fresh general question without creating a space, and resumes only its own conversation', async () => {
     const { api, data, tasks, state } = setup([]);
     const sid = 'f51e1640-c6eb-4b36-9a80-53d4cf58f67c';
-    state.settings.officeProvider = 'codex';
+    state.settings.engine = 'codex';
     runChat.mockImplementationOnce(async req => { req.onSession?.(sid); req.onText?.('좋은 아침이에요.'); });
     await api.submit('안녕');
     await vi.waitFor(() => expect(tasks()[0]).toMatchObject({ project: null, title: '', state: 'done', answer: '좋은 아침이에요.' }));

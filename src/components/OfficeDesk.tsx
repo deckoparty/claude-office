@@ -5,6 +5,7 @@ import type { Project } from '../types';
 import { useStore } from '../store';
 import { inTauri } from '../lib/bridge';
 import { providerName } from '../lib/providers';
+import { EnginePicker } from './EngineSettings';
 import { Answer } from './Answer';
 import { Composer, type Attachment } from './Composer';
 import { Popover } from './Popover';
@@ -33,9 +34,7 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
   const projects = useStore(s => s.data.projects);
   const byId = useMemo(() => new Map(projects.map(space => [space.id, space])), [projects]);
   const profile = useStore(s => s.settings.persona);
-  const engine = useStore(s => s.settings.officeProvider);
-  const installed = useStore(s => engine ? s.agents[engine]?.office_installed : undefined);
-  const engineLabel = engine ? providerName(engine) : 'AI 선택';
+  const [engineOpen, setEngineOpen] = useState(false);
   const { submitOffice, resumeOffice, stopOffice, retrySave, saveError } = useStore();
   const [text, setText] = useState('');
   const [scope, setScope] = useState<string | null>();
@@ -79,6 +78,7 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
   useEffect(() => {
     if (hidden) {
       setScopeMenu(null);
+      setEngineOpen(false);
       setStage(undefined);
       setExpanded(false);
     }
@@ -162,10 +162,8 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
     {saveError && <div className="office-notice" role="alert"><span>기록을 저장하지 못했어요.</span><button onClick={() => void retrySave()}>저장 다시 시도</button></div>}
     {error && <div className="office-notice" role="alert"><span>{error}</span>
       <button type="button" className="iconbtn" aria-label="알림 닫기" onClick={() => setError('')}><CloseIcon /></button></div>}
-    <Composer fieldRef={field} value={text} onChange={s => { setText(s); if (error) setError(''); }} provider={engineLabel}
-      providerControl={<button className="office-engine-control" type="button"
-        aria-label={engine ? `실행기 설정 · ${engineLabel}` : 'AI 선택'} title={!inTauri ? '이 화면은 브라우저 미리보기예요' : undefined}
-        onClick={onEngines}>{engineLabel}{engine && inTauri && installed === false && <span className="office-engine-missing">설치 필요</span>}<ChevronIcon /></button>}
+    <Composer fieldRef={field} value={text} onChange={s => { setText(s); if (error) setError(''); }} provider="엔진"
+      providerControl={<EnginePicker project={chosenSpace} onOpen={setEngineOpen} onSettings={onEngines} />}
       active={false} sending={sending} pendingWork={busy} pulseTone={pulseColors(profile)} attachments={files} onFiles={add} onRemove={id => setFiles(prev => prev.filter(f => f.id !== id))}
       onSend={() => void submit()} onStop={() => {}} placeholder={empty ? '할 일이나 궁금한 걸 적어 보세요.' : '이어서 말하거나 새 일을 맡겨 보세요'}
       scopeControl={<button type="button" className="office-scope" data-scoped={!!chosen || undefined} aria-label={chosen ? `대화 대상: ${chosen}` : '방울 선택'}
@@ -194,7 +192,7 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
         {!small && <button type="button" className="iconbtn" onClick={() => setExpanded(v => !v)} aria-label={expanded ? '대화 함께 보기' : '작업 화면 크게 보기'} aria-pressed={expanded}><ScreenIcon /></button>}
         <button ref={stageClose} type="button" className="iconbtn" aria-label="작업 화면 닫기" title="작업 화면 닫기" onClick={closeStage}><CloseIcon /></button>
       </header>
-      <Progress project={current} hidden={hidden || overlay || !!scopeMenu} requestId={stagedRun?.execution} officeScope />
+      <Progress project={current} hidden={hidden || overlay || !!scopeMenu || engineOpen} requestId={stagedRun?.execution} officeScope />
     </section>}
     <section hidden={chatHidden} className={`chat office-thread${empty ? ' fresh' : ''}`} aria-label="메인 대화와 작업">
       {empty ? <div className="office-start">
