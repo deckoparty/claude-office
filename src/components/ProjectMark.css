@@ -46,6 +46,25 @@
     --stamp-prism: color-mix(in srgb, var(--stamp-rim), #a998da 47%);
   }
 }
+.office-project-mark { --glyph-fold: #5d7892; --glyph-cut: #edf3f7; }
+.office-project-mark[data-tone=jade] { --glyph-fold: #2e7b8a; --glyph-cut: #e1f4ea; }
+.office-project-mark[data-tone=ochre] { --glyph-fold: #a16843; --glyph-cut: #fbefd5; }
+.office-project-mark[data-tone=berry] { --glyph-fold: #885f91; --glyph-cut: #f9eaf5; }
+.office-project-mark[data-tone=marine] { --glyph-fold: #377e7a; --glyph-cut: #e5f3f5; }
+.office-project-mark[data-tone=lilac] { --glyph-fold: #955d80; --glyph-cut: #f5ecfa; }
+.office-project-mark[data-tone=fern] { --glyph-fold: #817338; --glyph-cut: #f2f6e4; }
+.office-project-mark[data-tone=clay] { --glyph-fold: #956837; --glyph-cut: #fbecdd; }
+:root[data-theme=dark] .office-project-mark { --glyph-fold: #b2b7e6; --glyph-cut: #293744; }
+:root[data-theme=dark] .office-project-mark[data-tone=jade] { --glyph-fold: #94c8df; --glyph-cut: #233d38; }
+:root[data-theme=dark] .office-project-mark[data-tone=ochre] { --glyph-fold: #e5ac92; --glyph-cut: #3e3527; }
+:root[data-theme=dark] .office-project-mark[data-tone=berry] { --glyph-fold: #c5b1ec; --glyph-cut: #483146; }
+:root[data-theme=dark] .office-project-mark[data-tone=marine] { --glyph-fold: #8bcdbd; --glyph-cut: #2c3c50; }
+:root[data-theme=dark] .office-project-mark[data-tone=lilac] { --glyph-fold: #e0a8cb; --glyph-cut: #44374f; }
+:root[data-theme=dark] .office-project-mark[data-tone=fern] { --glyph-fold: #dac58b; --glyph-cut: #394128; }
+:root[data-theme=dark] .office-project-mark[data-tone=clay] { --glyph-fold: #dcc087; --glyph-cut: #4a382d; }
+.office-project-mark [data-glyph-tone=fold] { fill: var(--glyph-fold); }
+.office-project-mark [data-glyph-tone=cut] { fill: var(--glyph-cut); }
+.office-project-mark[data-small] [data-glyph-fine] { display: none; }
 .office-project-mark [data-drop-film] { pointer-events: none; }
 .office-project-mark [data-drop-light] { transform-origin: 50% 50%; transform-box: view-box; }
 .office-project-mark [data-drop-shine] { opacity: .83; }
@@ -73,6 +92,8 @@
     color: ButtonText;
     --stamp-paper: ButtonFace;
     --stamp-rim: ButtonText;
+    --glyph-fold: ButtonText;
+    --glyph-cut: ButtonFace;
   }
   .office-project-mark [data-drop-frame] { fill: ButtonFace; stroke: ButtonText; }
   .office-project-mark [data-drop-film] { display: none; }

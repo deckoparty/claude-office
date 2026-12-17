@@ -5,6 +5,7 @@ describe('Space SVG identities', () => {
   it.each([
     ['덱코랜드 던전', 'island'], ['DECKOLAND', 'island'], ['덱코 슬라이드', 'layers'],
     ['Ｔｗｉｌｌｒｏｏｍ Work', 'weave'], ['서버 유지보수', 'code'], ['청계 강변', 'pin'], ['작은 팟캐스트', 'sound'],
+    ['공간 설계 초안', 'arch'], ['이달 일정', 'lattice'], ['운동 습관', 'signal'], ['화분 돌보기', 'bloom'], ['주말 등산', 'peak'],
   ])('selects a drawable motif for %s', (title, motif) => {
     const mark = newSpaceIdentity('fixed-space-id', title);
     expect(mark).toMatchObject({ version: 1, motif });

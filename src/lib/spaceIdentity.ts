@@ -13,13 +13,18 @@ export interface SpaceIdentitySource { id: string; name: string; identity?: Spac
 const abstracts = ['orbit', 'peak', 'bloom', 'signal', 'prism', 'frame', 'arch', 'lattice', 'capsule'] as const;
 const themes: readonly [RegExp, SpaceMotif, readonly [SpaceTone, SpaceTone]][] = [
   [/\b(?:deckoland|game|games|farm|dungeon|island)\b|덱코랜드|게임|던전|농장|마을/, 'island', ['jade', 'fern']],
-  [/\b(?:twillroom|fashion|textile|garment)\b|트윌룸|의류|빈티지|패션/, 'weave', ['lilac', 'berry']],
+  [/\b(?:twillroom|fashion|textile|garment)\b|트윌룸|의류|옷장|빈티지|패션|직물/, 'weave', ['lilac', 'berry']],
   [/\b(?:decko|pptx?|slides?|keynote|presentation)\b|덱코|슬라이드|발표|제안서/, 'layers', ['ochre', 'clay']],
   [/\b(?:audio|music|sound|studio|podcast|strings)\b|음악|악보|팟캐스트|스트링스/, 'sound', ['berry', 'lilac']],
-  [/\b(?:atlas|map|maps|travel|cheonggye)\b|지도|여행|청계|도시|강변/, 'pin', ['marine', 'jade']],
-  [/\b(?:book|study|research|notes|wiki|reading)\b|연구|공부|논문|기록|도서|읽기/, 'book', ['fern', 'slate']],
+  [/\b(?:atlas|map|maps|travel|cheonggye)\b|지도|여행|청계|도시|강변|산책/, 'pin', ['marine', 'jade']],
+  [/\b(?:book|study|research|notes|wiki|reading)\b|연구|공부|논문|기록|도서|독서|읽기/, 'book', ['fern', 'slate']],
   [/\b(?:dev|code|sdk|api|server|cli|backend)\b|개발|서버|코드|연동/, 'code', ['slate', 'marine']],
   [/\b(?:design|image|photo|film|render)\b|디자인|사진|영상|렌더/, 'frame', ['clay', 'ochre']],
+  [/\b(?:architecture|bridge|building)\b|건축|공간 설계|보행교/, 'arch', ['clay', 'slate']],
+  [/\b(?:fitness|habit|health|analytics)\b|운동|습관|건강|통계/, 'signal', ['jade', 'marine']],
+  [/\b(?:calendar|roster|schedule)\b|일정|달력|근무표/, 'lattice', ['slate', 'lilac']],
+  [/\b(?:flower|flowering|garden)\b|꽃|정원 가꾸기|화분/, 'bloom', ['fern', 'berry']],
+  [/\b(?:hike|hiking|mountain)\b|등산|산행|오름/, 'peak', ['fern', 'marine']],
 ];
 
 /** Accept only the version and app-owned enums; imported data never reaches SVG attributes. */
