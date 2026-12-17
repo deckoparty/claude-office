@@ -138,7 +138,7 @@ export function Home({ hidden, headingRef, searchRef, onNew, onAsk }: Props) {
   const n = current.filter(p => chosenIds.has(p.id)).length;
   const select = (id: string) => { setScope(id); setQuery(''); edit(null); };
   const groups = [{ id: '', name: '모든 방울' }, ...data.sections];
-  const section = group?.id ?? data.sections[0]?.id ?? '';
+  const section = group?.id ?? '';
   const toggleSelection = () => { setSelecting(!selecting); setPicked([]); };
 
   const empty = !data.projects.length;
@@ -246,7 +246,7 @@ export function Home({ hidden, headingRef, searchRef, onNew, onAsk }: Props) {
             </ul>
             {!current.length && <div className="desk-none">
               {query ? <><p>일치하는 방울이 없어요.</p><button onClick={() => setQuery('')}>검색 지우기</button></>
-                : <NewDropAction onClick={() => onNew(scope)} label="이 섹션에 새 방울 만들기" />}
+                : <NewDropAction onClick={() => onNew(scope)} />}
             </div>}
         </section>}
       </div>}

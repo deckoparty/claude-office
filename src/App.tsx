@@ -117,8 +117,9 @@ export default function App() {
   const { ready, loadError, init, data, running, view, workFrom, activeId, settings: preferences, goHome, goLibrary, openSession, deleteSession, renameSession, browserFocus, dismissAsk } = useStore();
   const [usageOverlay, setUsageOverlay] = useState(false);
   const [engineOverlay, setEngineOverlay] = useState(false);
-  const [newSpace, setNewSpace] = useState<{ section: string; target?: 'folder' } | null>(null);
-  const startNew = (section: string, target?: 'folder') => setNewSpace({ section, target });
+  const [newSpace, setNewSpace] = useState<{ section?: string; target?: 'folder' } | null>(null);
+  const [freshDrop, setFreshDrop] = useState<string | null>(null);
+  const startNew = (section?: string, target?: 'folder') => setNewSpace({ section, target });
   const searchButton = useRef<HTMLButtonElement>(null);
   const librarySearch = useRef<HTMLInputElement>(null);
   const libraryHeading = useRef<HTMLHeadingElement>(null);
@@ -135,7 +136,8 @@ export default function App() {
   const [expanded, setExpanded] = useState(false);
   const compact = useNarrow('(width < 1120px)');
   const phone = useNarrow('(width < 760px)');
-  const chatOpen = phone && expanded;
+  const focusFreshChat = view === 'work' && !!freshDrop && freshDrop === activeId;
+  const chatOpen = focusFreshChat || (phone && expanded);
 
   const systemDark = useNarrow('(prefers-color-scheme: dark)');
   const mode = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
@@ -179,6 +181,7 @@ export default function App() {
   }, []);
 
   useEffect(() => { setSessions(null); setMenu(null); setExpanded(false); setProjectSearch(null); setEngineOverlay(false); }, [activeId, view, compact, phone]);
+  useEffect(() => { if (view !== 'work' || activeId !== freshDrop) setFreshDrop(null); }, [activeId, view, freshDrop]);
   useEffect(() => { setExpanded(false); }, [browserFocus]);
   useLayoutEffect(() => {
     if (view === 'library') libraryHeading.current?.focus({ preventScroll: true });
@@ -208,7 +211,7 @@ export default function App() {
   const project = data.projects.find((p) => p.id === activeId);
   const sectionName = (id: string) => data.sections.find((s) => s.id === id)?.name ?? '';
   const inWork = view === 'work' && !!project;
-  const docked = !compact && (rail ?? today.length > 1);
+  const docked = !compact && (rail ?? (!focusFreshChat && today.length > 1));
   const panelOpen = docked || !!sessions;
   // Do not interrupt a user dialog with an agent's information prompt.
   const modal = ask ? 'confirm' : newSpace !== null ? 'new' : settings ? 'settings' : inWork && project.ask?.length ? 'information' : null;
@@ -223,7 +226,7 @@ export default function App() {
   const sessionList = inWork && (
     <aside className="sidebar" id="work-sessions" aria-label="오늘 작업">
       <div className="grouphead"><span>오늘 작업</span>
-        <NewDropAction iconOnly onClick={() => { setSessions(null); startNew(project.sectionId); }} />
+        <NewDropAction iconOnly onClick={() => { setSessions(null); startNew(); }} />
       </div>
       <div className="groups">
         {today.map((p) => (
@@ -259,17 +262,17 @@ export default function App() {
                 </svg>
               </button>
               {sessions && <Popover anchor={sessions} focusWithin adaptive onClose={() => setSessions(null)}>{sessionList}</Popover>}
-              {!panelOpen && <NewDropAction iconOnly onClick={() => startNew(project.sectionId)} />}
+              {!panelOpen && <NewDropAction iconOnly onClick={() => startNew()} />}
             </>}
             {view !== 'library' && <button ref={searchButton} type="button" className="iconbtn" aria-label="방울 검색" title="방울 검색"
               aria-keyshortcuts="Meta+k Control+k" aria-expanded={!!projectSearch}
               onClick={e => { setMenu(null); setSessions(null); setProjectSearch(projectSearch ? null : e.currentTarget); }}><SearchIcon /></button>}
             {projectSearch && <OfficeSearch anchor={projectSearch} projects={data.projects} close={() => setProjectSearch(null)}
-              onNew={() => { projectSearch.focus(); setProjectSearch(null); startNew(data.sections[0]?.id ?? ''); }}
+              onNew={() => { projectSearch.focus(); setProjectSearch(null); startNew(); }}
               open={id => { setProjectSearch(null); openSession(id); }} />}
           </>}
           title={inWork && <>
-            <span className="tb-section">{sectionName(project.sectionId)}</span>
+            {sectionName(project.sectionId) && <span className="tb-section">{sectionName(project.sectionId)}</span>}
             <ProjectMark space={project} size={19} />
             <EditableText key={project.id} as="h1" value={project.name} onSave={(v) => renameSession(project.id, v)} />
             <button type="button" className="iconbtn" title="방울 관리" aria-label="방울 관리" aria-expanded={!!menu}
@@ -291,15 +294,18 @@ export default function App() {
           </>}
         />
 
-        <OfficeDesk hidden={view !== 'home'} overlay={overlay} onLibrary={goLibrary} onPersona={() => setSettings('agent')} onEngines={() => setSettings('engines')} onNew={() => startNew(data.sections[0]?.id ?? '', 'folder')} />
+        <OfficeDesk hidden={view !== 'home'} overlay={overlay} onLibrary={goLibrary} onPersona={() => setSettings('agent')} onEngines={() => setSettings('engines')} onNew={() => startNew(undefined, 'folder')} />
         <Home hidden={view !== 'library'} headingRef={libraryHeading} searchRef={librarySearch} onNew={startNew} onAsk={setAsk} />
         {inWork ? (
-          <div className={`app${docked ? ' with-rail' : ''}${phone ? chatOpen ? ' chat-expanded' : ' chat-docked' : ''}`}>
+          <div className={`app${docked ? ' with-rail' : ''}${chatOpen ? ' chat-expanded' : phone ? ' chat-docked' : ''}`}>
             {docked && sessionList}
             <main className="center" hidden={chatOpen}>
               <Progress key={project.id} project={project} hidden={chatOpen || overlay} />
             </main>
-            <Chat project={project} onEngineOverlay={setEngineOverlay} onEngineSettings={() => setSettings('engines')} expanded={chatOpen} onExpand={phone ? () => setExpanded(!expanded) : undefined} />
+            <Chat project={project} onEngineOverlay={setEngineOverlay} onEngineSettings={() => setSettings('engines')} expanded={chatOpen} focusOnOpen={focusFreshChat && !modal} onExpand={phone || focusFreshChat ? () => {
+              setFreshDrop(null); setExpanded(!chatOpen);
+              if (chatOpen && !phone) requestAnimationFrame(() => document.querySelector<HTMLElement>('.work-stage button')?.focus());
+            } : undefined} />
           </div>
         ) : null}
 
@@ -309,7 +315,8 @@ export default function App() {
         {modal === 'settings' && settings && <Settings close={closeModal} theme={theme} setTheme={setTheme} initial={settings} />}
         {modal === 'information' && project && <AskDialog key={`${project.id}:${project.ask?.map(f => f.label).join('|')}`} project={project} />}
         {modal === 'confirm' && ask && <Confirm ask={ask} close={closeModal} />}
-        {modal === 'new' && newSpace && <NewSessionDialog sectionId={newSpace.section} focusTarget={newSpace.target} close={closeModal} />}
+        {modal === 'new' && newSpace && <NewSessionDialog sectionId={newSpace.section} focusTarget={newSpace.target}
+          close={closeModal} onCreated={id => { setFreshDrop(id); closeModal(); }} />}
       </ModalScope>}
     </div>
   );

@@ -1,85 +1,54 @@
 .modal.new-session-form {
-  --field: var(--side);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  width: min(500px, 100%);
+  width: min(444px, 100%);
   max-height: calc(100dvh - 24px);
   overflow: auto;
-  padding: 19px 22px 16px;
-  gap: 14px;
+  padding: 15px 21px 17px;
+  gap: 9px;
 }
-.new-session-form > header, .new-session-form > footer { display: flex; gap: 8px; align-items: center; }
+.new-session-form > header, .new-session-form > footer {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
 .new-session-form > header { justify-content: space-between; }
-.new-session-form > footer { justify-content: flex-end; padding-top: 7px; }
-.new-session-form h2 { font-size: 19px; font-weight: 640; margin: 0; letter-spacing: -.035em; }
-.new-session-form fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
-.session-settings { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(112px, 1fr); gap: 11px; }
-.session-settings > * {
-  display: grid; gap: 6px; min-width: 0; grid-template-columns: minmax(0,1fr);
-  font-size: 13px; color: var(--dim); font-weight: 580;
+.new-session-form > footer { justify-content: flex-end; margin-top: 4px; }
+.new-session-form h2 { font-size: 19px; font-weight: 650; margin: 0; letter-spacing: -.035em; }
+.session-creation { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+.session-name, .session-folder-heading { font-size: 13px; color: var(--text); font-weight: 580; }
+.new-session-form .session-creation > input {
+  background: var(--side); min-width: 0; height: 44px; padding: 6px 11px; border-radius: 10px;
+  font-size: 15px; font-weight: 450; color: var(--text); border: 1px solid var(--hair);
 }
-.new-session-form .session-settings input, .new-session-form .session-settings .select {
-  background: var(--field); min-width: 0; height: 42px; padding: 7px 11px; border-radius: 10px;
-  font-size: 14px; font-weight: 450; color: var(--text); border: 1px solid var(--hair);
-}
-.new-session-form .session-settings .select { align-items: center; }
-.new-session-form .session-settings .select svg { margin: 0; }
-.new-session-form .session-settings .select span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-.new-session-form .session-settings input:focus-visible, .new-session-form .session-settings .select:focus-visible {
-  outline: 1px solid var(--accent); outline-offset: 0; box-shadow: none;
-}
-.session-section > div, .session-folder-row { display: flex; gap: 4px; align-items: center; min-width: 0; }
-.session-section > div > :first-child { flex: 1; }
-.session-folder-row { width: 100%; margin: 11px 0 15px; }
+.new-session-form .session-creation > input:focus-visible { outline: 1px solid var(--accent); outline-offset: 0; box-shadow: none; }
+.new-session-form .session-creation > input::placeholder { color: var(--faint); }
+.session-folders { min-width: 0; display: grid; gap: 6px; margin-top: 7px; }
+.session-folder-heading > span { font-size: 12px; font-weight: 450; color: var(--dim); margin-inline-start: 3px; }
+.session-folder-row { display: flex; min-width: 0; border-radius: 11px; border: 1px solid var(--hair); align-items: center; }
+.session-folder-row[data-linked] { background: var(--side); }
 .session-folder-row .session-folder {
-  display: grid; grid-template-columns: 21px minmax(0,1fr) auto; align-items: center; gap: 9px; min-width: 0; flex: 1; min-height: 44px;
-  background: var(--side); color: var(--text); border: 1px solid var(--hair); border-radius: 12px; padding: 6px 10px;
-  text-align: start; line-height: 1.35; font-size: 13px;
+  display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 9px; min-width: 0; flex: 1;
+  min-height: 44px; border: 0; border-radius: 10px; padding: 6px 10px;
+  color: var(--text); background: transparent; text-align: start; font-size: 13px; line-height: 1.38;
 }
-.session-folder > svg { flex: none; color: var(--accent); }
-.session-folder > svg:first-child { width: 19px; height: 19px; }
-.session-folder > svg:last-child { color: var(--dim); width: 14px; height: 14px; }
+.session-folder-row .session-folder:not(:disabled):hover { background: var(--side); }
+.session-folder-row .session-folder:not(:disabled):active { background: var(--user); }
+.session-folder > svg { color: var(--accent); width: 17px; height: 17px; }
+.session-folder > svg:last-child { color: var(--dim); width: 15px; height: 15px; }
 .session-folder-copy { min-width: 0; display: grid; }
 .session-folder-copy > :is(b,small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.session-folder-copy b { font-weight: 595; }
+.session-folder-copy b { font-weight: 560; }
 .session-folder-copy small, .session-folder-change { color: var(--dim); font-size: 12px; }
 .session-folder-change { white-space: nowrap; }
-.session-folder-row .session-folder:is(:hover,:focus-visible) { background: var(--raise); border-color: var(--hair-2); }
-.session-folder-row .session-folder:active { background: var(--user); }
-.new-session-form .session-folder-row .iconbtn { width: 44px; height: 44px; color: var(--dim); }
-.session-task-label { display: block; margin: 0 0 6px; color: var(--dim); font-size: 13px; font-weight: 580; }
-.session-task-label span { color: var(--faint); font-size: 12px; font-weight: 460; margin-inline-start: 4px; }
-.session-paper {
-  background: var(--field); border: 1px solid var(--hair); border-radius: 9px;
-  transition: border-color 150ms ease;
-}
-.session-paper:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, var(--hair)); }
-.session-paper textarea {
-  display: block; width: 100%; height: 71px; min-height: 60px; max-height: 32dvh;
-  background: transparent; border: none; outline: none; resize: vertical; padding: 9px 10px;
-  font-size: 15px; line-height: 1.5;
-}
-.session-paper-tools {
-  padding: 6px 10px; border-top: 1px solid var(--hair); display: flex; justify-content: space-between;
-  align-items: center; font-size: 12px; color: var(--dim);
-}
-.session-paper-tools b { color: var(--text); font-weight: 560; }
-.new-session-form .iconbtn { width: 34px; height: 34px; flex: none; }
-.new-session-form > footer button { min-height: 39px; font-size: 14px; padding-inline: 15px; }
-.new-session-form > footer .primary { min-width: 87px; }
+.new-session-form .iconbtn { width: 44px; height: 44px; flex: none; color: var(--dim); }
+.session-folder-unavailable { color: var(--dim); margin: 0; padding: 7px 0; font-size: 13px; }
+.new-session-form > footer button { min-height: 44px; font-size: 14px; padding-inline: 15px; }
+.new-session-form > footer .primary { min-width: 82px; }
 .new-session-form > footer button:not(.primary) { border: none; background: transparent; color: var(--dim); }
-.new-session-form > footer button:not(.primary):hover { background: var(--sunk); }
-.new-session-form p[role=alert] { margin: 0; font-size: 13px; color: var(--err); }
-.new-session-form :is(input,textarea)::placeholder { color: var(--faint); }
-.new-session-form .setting-switch.session-resume { min-height: 36px; border: 0; gap: 8px; margin-top: 7px; padding: 3px 0; }
-.new-session-form .setting-switch.session-resume b { font-weight: 500; }
-.new-session-form .session-resume input { padding: 0; }
+.new-session-form > footer button:not(.primary):not(:disabled):hover { background: var(--sunk); }
+.new-session-form p[role=alert] { margin: 4px 0 0; font-size: 13px; color: var(--err); }
 @media (width < 560px) {
-  .modal.new-session-form { padding: 15px; gap: 13px; }
-  .session-settings { grid-template-columns: minmax(0, 1fr); gap: 9px; }
-  .new-session-form .session-settings input, .new-session-form .session-settings .select, .session-paper textarea { font-size: 16px; }
-  .new-session-form .session-settings input, .new-session-form .session-settings .select { height: 44px; }
-  .new-session-form > footer button, .session-folder-row .session-folder { min-height: 44px; }
-  .new-session-form .iconbtn { width: 40px; height: 42px; }
+  .modal.new-session-form { padding-inline: 15px; }
+  .new-session-form .session-creation > input { font-size: 16px; }
 }
-@media (prefers-reduced-motion: reduce) { .session-paper { transition: none; } }

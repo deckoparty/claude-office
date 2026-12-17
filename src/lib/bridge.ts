@@ -88,9 +88,9 @@ export async function readText(project: string, path: string): Promise<string> {
 }
 /** 기존 프로젝트 폴더 고르기. 취소하면 null. */
 export async function pickFolder(): Promise<string | null> {
-  if (!inTauri) return window.prompt('가져올 폴더 경로') || null;
+  if (!inTauri) return null;
   const { open } = await import('@tauri-apps/plugin-dialog');
-  const r = await open({ directory: true, multiple: false, title: '가져올 프로젝트 폴더' });
+  const r = await open({ directory: true, multiple: false, title: '연결할 작업 폴더' });
   return typeof r === 'string' ? r : null;
 }
 /** 첨부 파일을 세션 폴더에 저장하고 상대 경로를 돌려준다. */

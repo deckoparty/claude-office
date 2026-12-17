@@ -61,6 +61,7 @@ function ChatList({ project, anchor, close, remove, select, busy }: {
 interface ChatProps {
   project: Project;
   expanded?: boolean;
+  focusOnOpen?: boolean;
   onExpand?: () => void;
   onEngineOverlay?: (open: boolean) => void;
   onEngineSettings?: () => void;
@@ -70,7 +71,7 @@ export function Chat(props: ChatProps) {
   return <Conversation key={props.project.id} {...props} />;
 }
 
-function Conversation({ project, expanded, onExpand, onEngineOverlay, onEngineSettings }: ChatProps) {
+function Conversation({ project, expanded, focusOnOpen, onExpand, onEngineOverlay, onEngineSettings }: ChatProps) {
   const { send, stop, running, settings, newChat, openChat, deleteChat } = useStore();
   const id = currentDraftId(project);
   const { text, pending, sending, notice } = useDraft(id);
@@ -80,6 +81,17 @@ function Conversation({ project, expanded, onExpand, onEngineOverlay, onEngineSe
   const [stopping, setStopping] = useState(false);
   const listBtn = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const focusedOnCreate = useRef(false);
+  useEffect(() => {
+    if (!focusOnOpen || focusedOnCreate.current) return;
+    // Wait until the creation modal has restored its trigger/removed inert.
+    const raf = requestAnimationFrame(() => {
+      if (!field.current || field.current.closest('[inert], [hidden]')) return;
+      field.current.focus({ preventScroll: true });
+      focusedOnCreate.current = document.activeElement === field.current;
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [focusOnOpen]);
   const active = running.includes(project.id);
   const busy = active || sending;
   const viewport = useRef<HTMLDivElement>(null);
@@ -206,8 +218,8 @@ function Conversation({ project, expanded, onExpand, onEngineOverlay, onEngineSe
         }}>
         <div className="thread">
           {empty && <div className="empty">
-            <strong>새 대화</strong>
-            <p>세션의 파일은 그대로 두고 대화만 새로 시작해요.</p>
+            <strong>{project.history?.length ? '새 대화' : project.name}</strong>
+            {!!project.history?.length && <p>이 방울의 파일은 그대로 남아요.</p>}
             {!!project.history?.length && <button onClick={() => setList(true)}>지난 대화 보기<ChevronIcon /></button>}
           </div>}
           {project.messages.map(m => (

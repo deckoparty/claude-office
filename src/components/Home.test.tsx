@@ -29,15 +29,17 @@ describe('작업실', () => {
     expect(home).not.toContain('<textarea');
   });
 
-  it('offers initial work as optional inside the explicit modal', () => {
-    const popup = renderToStaticMarkup(<NewSessionDialog sectionId="s" close={() => {}} />);
+  it('creates a Drop with a name, not a section, first request or engine', () => {
+    const popup = renderToStaticMarkup(<NewSessionDialog sectionId="s" close={() => {}} onCreated={() => {}} />);
     expect(popup).toContain('role="dialog"');
-    expect(popup).toContain('aria-label="첫 요청 (선택)"');
-    expect(popup).toContain('aria-label="폴더 연결"');
-    expect(canCreateSpace('방울만 만들기', '')).toBe(true);
-    expect(canCreateSpace('', '무엇을 만들지 정리')).toBe(true);
-    expect(canCreateSpace('', '', '/work/slides')).toBe(true);
-    expect(canCreateSpace('  ', ' ')).toBe(false);
+    expect(popup).toContain('방울 이름');
+    expect(popup).toContain('작업 폴더');
+    expect(popup).not.toContain('섹션');
+    expect(popup).not.toContain('엔진');
+    expect(popup).not.toContain('첫 요청');
+    expect(popup).not.toContain('<textarea');
+    expect(canCreateSpace('방울만 만들기')).toBe(true);
+    expect(canCreateSpace('  ')).toBe(false);
   });
 
   it('정규화된 한글과 영문으로 검색하고 원본을 바꾸지 않고 최근 작업순으로 연다', () => {

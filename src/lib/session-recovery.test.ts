@@ -13,7 +13,7 @@ vi.stubGlobal('localStorage', {
   setItem: (k: string, v: string) => void mem.set(k, v),
 });
 
-const { useStore, needsSessionRun, findPath } = await import('../store');
+const { useStore, needsSessionRun, findPath, migrate } = await import('../store');
 const get = useStore.getState;
 const oldProject = (): Project => ({
   id: 'existing', sectionId: 's', name: '기존 프로젝트', dir: 'D:\\기존 프로젝트', imported: true,
@@ -43,6 +43,49 @@ afterEach(async () => {
 });
 
 const base = { sectionId: 's', title: '', prompt: '' };
+
+describe('name-first Drop creation', () => {
+  it('opens an ungrouped Drop without a default engine and persists it without touching old files or running', async () => {
+    useStore.setState({ settings: { ...get().settings, engine: null } });
+    const before = structuredClone(get().data);
+    const project = await get().createDrop({ title: '  다음 발표  ' });
+    expect(project).toMatchObject({ name: '다음 발표', sectionId: '', sessionId: '', goal: '', messages: [], imported: false });
+    expect(ensureProjectDir).toHaveBeenCalledExactlyOnceWith(project.dir);
+    expect(get()).toMatchObject({ view: 'work', activeId: project.id, workFrom: 'home' });
+    expect(get().data.projects[1]).toEqual(before.projects[0]);
+    expect(get().data.sections).toEqual(before.sections);
+    expect(runChat).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(migrate(saveData.mock.lastCall?.[0])?.projects[0]).toMatchObject({ id: project.id, sectionId: '', dir: project.dir });
+  });
+
+  it('preserves explicit list context and ignores a filesystem path typed as the name', async () => {
+    const path = 'D:\\notes';
+    const project = await get().createDrop({ title: path, sectionId: 's' });
+    expect(project).toMatchObject({ name: path, sectionId: 's', imported: false });
+    expect(ensureProjectDir).toHaveBeenCalledExactlyOnceWith(project.dir);
+    expect(project.dir).toMatch(/^projects\//);
+    expect(runChat).not.toHaveBeenCalled();
+  });
+
+  it('links only the explicitly supplied folder; it never resumes an old thread at creation', async () => {
+    const folder = 'D:\\work\\shared slides';
+    const project = await get().createDrop({ title: '슬라이드', folder });
+    expect(ensureProjectDir).toHaveBeenCalledExactlyOnceWith(folder);
+    expect(project).toMatchObject({ dir: folder, imported: true, sessionId: '', messages: [] });
+    expect(runChat).not.toHaveBeenCalled();
+  });
+
+  it('requires a name even if a folder was picked and retains the original state on failure', async () => {
+    const data = get().data;
+    await expect(get().createDrop({ title: '  ', folder: '/sample/work' })).rejects.toThrow('방울 이름');
+    expect(ensureProjectDir).not.toHaveBeenCalled();
+    ensureProjectDir.mockRejectedValueOnce(new Error('access denied'));
+    await expect(get().createDrop({ title: '초안', folder: '/sample/work' })).rejects.toThrow('선택한 폴더를 열 수 없어요');
+    expect(get().data).toBe(data);
+    expect(runChat).not.toHaveBeenCalled();
+  });
+});
 
 describe('recoverable session creation', () => {
   it('keeps the exact selected folder, opens the session and does not send an empty request', async () => {

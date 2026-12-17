@@ -32,7 +32,7 @@
 }
 .chat .filechip svg { flex: none; width: 14px; }
 .chat .thread .empty { padding: 0; margin-top: 8px; line-height: 1.6; }
-.chat .thread .empty strong { color: var(--text); font-size: 16px; letter-spacing: -.015em; }
+.chat .thread .empty strong { color: var(--text); font-size: 16px; letter-spacing: -.015em; overflow-wrap: anywhere; }
 .chat .thread .empty p { margin: 5px 0 12px; }
 .chat .thread .empty button, .chat .chat-interrupted button {
   display: inline-flex; align-items: center; gap: 3px;
@@ -110,4 +110,14 @@
   .chat .chatlist .chatrow .iconbtn:not(:disabled) { opacity: 1; }
   .chat .expand-chat, .chat .thread .suggest .chip, .chat .answer-actions button,
   .chat .thread .empty button, .chat .chat-interrupted button { min-height: 44px; }
+}
+
+@media (width >= 760px) {
+  .app.chat-expanded.with-rail { grid-template-columns: clamp(184px, 15vw, 248px) minmax(0, 1fr); }
+  .app.chat-expanded .chat > :is(.panehead,.composer,.notice), .app.chat-expanded .chat .thread {
+    width: min(746px, calc(100% - 40px)); margin-inline: auto;
+  }
+  .app.chat-expanded .chat .panehead { padding-inline: 6px; border-bottom: 0; }
+  .app.chat-expanded .chat .thread { padding-inline: 9px; }
+  .app.chat-expanded .chat > .composer { margin-bottom: 18px; }
 }

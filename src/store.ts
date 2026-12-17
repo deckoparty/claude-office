@@ -77,6 +77,8 @@ export function titleFrom(prompt: string, folder?: string): string {
   return t || folder?.split(/[\\/]/).filter(Boolean).pop() || '새 방울';
 }
 
+type NewDrop = { title: string; folder?: string; sectionId?: string };
+
 const DEFAULT_SECTIONS = ['프로젝트', '스터디', '과제'];
 const emptyData = (): OfficeData => ({
   version: 3,
@@ -106,7 +108,7 @@ export function migrate(raw: unknown): OfficeData | null {
     if (identity) used.add(spaceIdentityKey(identity));
     return {
       ...p, identity,
-      sectionId: sections.some((x) => x.id === p.sectionId) ? p.sectionId : sections[0].id,
+      sectionId: ((d.version === 3 && p.sectionId === '') || sections.some(x => x.id === p.sectionId)) ? p.sectionId : sections[0].id,
       phase: p.phase ?? 'plan',
       imported: p.imported ?? false,
       suggestions: p.suggestions ?? [],
@@ -170,6 +172,7 @@ interface Store {
   moveSession: (id: string, sectionId: string) => void;
   renameSession: (id: string, name: string) => void;
   setDropEngine: (id: string, engine?: Provider) => Promise<void>;
+  createDrop: (n: NewDrop) => Promise<Project>;
   createSession: (n: NewSession) => Promise<Project>;
   deleteSession: (id: string) => void;
   send: (projectId: string, text: string, opts?: { prompt?: string; resume?: string; files?: { name: string; path: string }[] }) => Promise<void>;
@@ -355,13 +358,20 @@ export const useStore = create<Store>((set, get) => {
       }
     },
 
+    async createDrop({ title, folder, sectionId }) {
+      if (!title.trim()) throw new Error('방울 이름을 적어 주세요.');
+      // This form creates a workspace only. In particular, text is never
+      // treated as a command, a continuation, or an implicit folder grant.
+      return get().createSession({ title, folder: folder ?? '', sectionId: sectionId || '', prompt: '' });
+    },
+
     async createSession(n) {
       const id = uid('proj');
       const linked = (n.folder ?? findPath(n.prompt)) || undefined;
       const sectionName = n.newSectionName?.trim();
       const sectionId = sectionName ? uid('sec') : n.sectionId;
       const checkSection = () => {
-        if (!sectionName && !get().data.sections.some(s => s.id === sectionId)) {
+        if (sectionId && !sectionName && !get().data.sections.some(s => s.id === sectionId)) {
           throw new Error('선택한 섹션이 없어요. 다른 섹션을 골라 주세요.');
         }
       };
