@@ -332,7 +332,7 @@ export default function App() {
           </>}
         />
 
-        <OfficeDesk hidden={view !== 'home'} overlay={overlay} navigatorPinned={dropPinned} onLibrary={goLibrary} onPersona={() => setSettings('agent')} onEngines={() => setSettings('engines')} onNew={() => startNew(undefined, 'folder')} />
+        <OfficeDesk hidden={view !== 'home'} overlay={overlay} navigatorPinned={dropPinned} onDrops={showDropNav} onPersona={() => setSettings('agent')} onEngines={() => setSettings('engines')} onNew={() => startNew(undefined, 'folder')} />
         <Home hidden={view !== 'library'} headingRef={libraryHeading} searchRef={librarySearch} onNew={startNew} onAsk={setAsk} />
         {inWork ? (
           <div className={`app${docked ? ' with-rail' : ''}${chatOpen ? ' chat-expanded' : phone ? ' chat-docked' : ''}`}>

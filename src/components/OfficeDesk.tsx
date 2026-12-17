@@ -16,21 +16,16 @@ import { readSpaceIdentity, type SpaceIdentitySource } from '../lib/spaceIdentit
 import { PersonalAgent } from './PersonalAgent';
 import { pulseColors } from '../lib/pulseColor';
 import { agentName, type AgentMood } from '../lib/persona';
-import { ChevronIcon, CloseIcon, FolderLinkIcon, ListIcon, RefreshIcon, ScreenIcon, SearchIcon, ShieldIcon, StopIcon } from './Icons';
+import { ChevronIcon, CloseIcon, FolderLinkIcon, ListIcon, MoreIcon, RefreshIcon, ScreenIcon, SearchIcon, ShieldIcon, StopIcon } from './Icons';
 import './OfficeDesk.css';
 
 const withoutTurns: OfficeTurn[] = [];
 const hhmm = (at: string) => new Date(at).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
-const readableTime = (at: string) => {
-  const d = new Date(at);
-  if (d.toDateString() === new Date().toDateString()) return hhmm(at);
-  return d.toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' });
-};
 
-interface Props { hidden: boolean; overlay: boolean; navigatorPinned?: boolean; onLibrary: () => void; onNew: () => void; onPersona: () => void; onEngines: () => void }
+interface Props { hidden: boolean; overlay: boolean; navigatorPinned?: boolean; onDrops: (source: HTMLElement) => void; onNew: () => void; onPersona: () => void; onEngines: () => void }
 interface StageFocus { project: string; task?: string; name: string; returnTo?: HTMLElement }
 
-export function OfficeDesk({ hidden, overlay, navigatorPinned, onLibrary, onNew, onPersona, onEngines }: Props) {
+export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, onPersona, onEngines }: Props) {
   const turns = useStore(s => s.data.office ?? withoutTurns);
   const projects = useStore(s => s.data.projects);
   const byId = useMemo(() => new Map(projects.map(space => [space.id, space])), [projects]);
@@ -46,6 +41,7 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onLibrary, onNew,
   const [files, setFiles] = useState<Attachment[]>([]);
   const [dragging, setDragging] = useState(false);
   const [stage, setStage] = useState<StageFocus>();
+  const [taskMenu, setTaskMenu] = useState<{ id: string; anchor: HTMLButtonElement }>();
   const [expanded, setExpanded] = useState(false);
   const [userFollowing, setUserFollowing] = useState(true);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -66,7 +62,7 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onLibrary, onNew,
   const resolved = Array.from(new Set(matched?.items.map(i => i.project).filter(Boolean)));
   const chosenSpace = scope == null ? undefined : byId.get(scope);
   const chosen = scope === GENERAL_SCOPE ? '일반 대화' : scope === null ? '새 방울' : chosenSpace?.name;
-  const recent = [...projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 3);
+  const recent = [...projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 2);
   const narrow = useRef(false);
   const [small, setSmall] = useState(() => matchMedia('(max-width: 855px)').matches);
   useEffect(() => {
@@ -81,6 +77,7 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onLibrary, onNew,
     if (hidden) {
       setScopeMenu(null);
       setEngineOpen(false);
+      setTaskMenu(undefined);
       setStage(undefined);
       setExpanded(false);
     }
@@ -122,6 +119,7 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onLibrary, onNew,
 
   const openStage = (r: OfficeRun, source: HTMLElement) => {
     if (r.project === null || !projects.some(p => p.id === r.project)) return;
+    setTaskMenu(undefined);
     setStage({ task: r.id, project: r.project, name: r.title, returnTo: source });
     if (narrow.current || expanded) requestAnimationFrame(() => stageClose.current?.focus());
   };
@@ -188,10 +186,7 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onLibrary, onNew,
           aria-label="내 에이전트 꾸미기" title={displayName + ' 꾸미기'}>
           <PersonalAgent profile={profile} mood={mood} size="presence" reactive />
         </button>
-        <span className="office-persona-state" data-mood={mood}>
-          <span hidden={!!statusLabel || !profile.name}>{displayName}</span>
-          <span role="status" aria-live="polite">{statusLabel}</span>
-        </span>
+        <span className="office-sr-status" role="status" aria-live="polite">{statusLabel}</span>
       </header>;
   return <main hidden={hidden} className={'office-desk' + (movingStage ? ' with-stage' : '') + (chatHidden ? ' stage-full' : '')} aria-label="메인 대화">
     {movingStage && current && <section className="office-preview" aria-label={`${current.name} 작업 화면`}>
@@ -199,7 +194,7 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onLibrary, onNew,
         {!small && <button type="button" className="iconbtn" onClick={() => setExpanded(v => !v)} aria-label={expanded ? '대화 함께 보기' : '작업 화면 크게 보기'} aria-pressed={expanded}><ScreenIcon /></button>}
         <button ref={stageClose} type="button" className="iconbtn" aria-label="작업 화면 닫기" title="작업 화면 닫기" onClick={closeStage}><CloseIcon /></button>
       </header>
-      <Progress project={current} hidden={hidden || overlay || !!scopeMenu || engineOpen} requestId={stagedRun?.execution} officeScope />
+      <Progress project={current} hidden={hidden || overlay || !!scopeMenu || engineOpen || !!taskMenu} requestId={stagedRun?.execution} officeScope />
     </section>}
     <section hidden={chatHidden} className={`chat office-thread${empty ? ' fresh' : ''}`} aria-label="메인 대화와 작업">
       {empty ? <div className="office-start">
@@ -207,12 +202,10 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onLibrary, onNew,
         <h1>무엇을 맡길까요?</h1>
         {draft}
         {!navigatorPinned && recent.length > 0 && <section className="office-recent" aria-label="최근 방울">
-          <header><b>최근 방울</b><button type="button" onClick={onLibrary}>모든 방울 <ChevronIcon /></button></header>
           {recent.map(p => <button type="button" className="office-recent-row" key={p.id} onClick={() => useStore.getState().openSession(p.id)}>
-            <ProjectMark space={p} /><span>{p.name}</span>
-            {(p.messages.findLast(m => m.role === 'user')?.text || p.activity.at(-1)?.label) && <small>{(p.messages.findLast(m => m.role === 'user')?.text || p.activity.at(-1)?.label || '').replace(/^요청: /, '')}</small>}
-            <time dateTime={p.updatedAt}>{readableTime(p.updatedAt)}</time><ChevronIcon />
+            <ProjectMark space={p} size={18} /><span>{p.name}</span>
           </button>)}
+          <button type="button" className="office-recent-all" onClick={e => onDrops(e.currentTarget)}>모든 방울 <ChevronIcon /></button>
         </section>}
       </div> : <>
         {presence}
@@ -226,7 +219,9 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onLibrary, onNew,
               {turn.summary && <p className="office-summary">{turn.summary}</p>}
               <ul className="office-tasks">{turn.runs.map(r => <OfficeTask key={r.id} run={r} space={identityOf(r, byId)}
                 picked={stage?.task === r.id} canPreview={canPreview(r)} onPreview={openStage}
-                onStop={stopOffice} onResume={resumeOffice} onPrepare={prepareReview} latest={turn.id === turns.at(-1)?.id} />)}</ul>
+                menu={taskMenu?.id === r.id && !overlay ? taskMenu?.anchor : undefined}
+                onMenu={anchor => setTaskMenu(anchor ? { id: r.id, anchor } : undefined)}
+                onStop={stopOffice} onResume={resumeOffice} onPrepare={prepareReview} />)}</ul>
             </article>)}
             {!turns.length && <p className="office-detached-empty">현재 작업 화면을 보면서 새 일을 맡길 수 있어요.</p>}
           </div>
@@ -284,52 +279,68 @@ function TurnText({ turn, spaces }: { turn: OfficeTurn; spaces: ReadonlyMap<stri
 }
 
 interface TaskProps {
-  run: OfficeRun; space?: SpaceIdentitySource; canPreview: boolean; picked: boolean; latest: boolean;
+  run: OfficeRun; space?: SpaceIdentitySource; canPreview: boolean; picked: boolean;
+  menu?: HTMLButtonElement;
+  onMenu: (anchor?: HTMLButtonElement) => void;
   onPreview: (r: OfficeRun, source: HTMLElement) => void;
   onStop: (id: string) => void;
   onResume: (id: string) => Promise<void>;
   onPrepare: (r: OfficeRun) => void;
 }
-function OfficeTask({ run, space, picked, canPreview, onPreview, onStop, onResume, onPrepare, latest }: TaskProps) {
-  const [detail, setDetail] = useState<boolean | undefined>();
-  const details = detail ?? (latest && (run.state === 'review' || run.state === 'error' || run.state === 'interrupted'));
+function OfficeTask({ run, space, picked, canPreview, menu, onMenu, onPreview, onStop, onResume, onPrepare }: TaskProps) {
+  const [review, setReview] = useState(false);
+  const reviewButton = useRef<HTMLButtonElement>(null);
+  const reviewPanel = useRef<HTMLDivElement>(null);
   const scoped = run.project !== null;
-  const state = run.note === '중지 중…' ? run.note : !scoped && run.state === 'running' ? '답변 중' : officeStatus[run.state];
+  const isStopping = run.note === '중지 중…';
+  const state = isStopping ? run.note : !scoped && run.state === 'running' ? '답변 중' : officeStatus[run.state];
   const pending = run.state === 'queued' || run.state === 'running';
   const canResume = !run.reviewOnly && (!scoped || canPreview) && ['interrupted', 'error', 'stopped'].includes(run.state);
-  const detailsAvailable = scoped || run.state !== 'done' || !run.answer;
+  const canStage = !!run.execution && canPreview && run.state !== 'review';
+  const canStop = pending && !isStopping;
+  const resumeLabel = run.state === 'error' ? '다시 시도' : scoped ? '작업 이어가기' : '답변 이어가기';
+  const needsReview = run.state === 'review';
+  const hasMenu = (canStage && (canResume || canStop)) || !!run.provider;
+  const closeMenu = (restore = false) => { if (restore) menu?.focus(); onMenu(); };
+  const toggleReview = () => {
+    if (review) { setReview(false); reviewButton.current?.focus(); }
+    else { setReview(true); requestAnimationFrame(() => reviewPanel.current?.focus()); }
+  };
+  const showRow = scoped || run.state !== 'done' || !run.answer;
   return <li className="office-task" data-state={run.state} data-scope={scoped ? 'space' : 'general'}>
-    {detailsAvailable && <div className="office-task-row" data-picked={picked || undefined}>
+    {showRow && <div className="office-task-row" data-picked={picked || undefined}>
       {space && <span className="office-space-tag" aria-label={`방울: ${run.title}`} title={run.title}>
         <ProjectMark space={space} size={16} /><b>{run.title}</b>
       </span>}
-      <span className="office-task-state">{run.state === 'running' && <i />}{state}</span>
-      <button type="button" className="iconbtn office-task-info"
-        aria-label={scoped ? '작업 상세: ' + run.title : '응답 상세'} title={scoped ? '작업 상세' : '응답 상세'}
-        aria-expanded={details} onClick={() => setDetail(!details)}><ListIcon /></button>
-      {run.execution && canPreview && run.state !== 'review' && <button type="button" className="iconbtn office-see-stage" aria-label={`${run.title} 작업 화면 보기`}
-        aria-pressed={picked} title="작업 화면 보기" onClick={e => onPreview(run, e.currentTarget)}><ScreenIcon /></button>}
-      {pending && <button type="button" disabled={run.note === '중지 중…'} className="iconbtn" aria-label={scoped ? `${run.title} 작업 중지` : '응답 중지'}
-        title={scoped ? '이 작업만 중지' : '응답 중지'} onClick={() => onStop(run.id)}><StopIcon /></button>}
+      {!(run.state === 'done' && run.answer) && <span className="office-task-state">{run.state === 'running' && !isStopping && <i />}{state}</span>}
+      <div className="office-task-actions">
+        {needsReview ? <button ref={reviewButton} type="button" className="office-task-action" aria-expanded={review} onClick={toggleReview}>
+          <ShieldIcon />{review ? '검토 닫기' : '검토하기'}
+        </button> : canResume ? <button type="button" className="office-task-action" onClick={() => void onResume(run.id)}>
+          <RefreshIcon />{resumeLabel}
+        </button> : canStage ? <button type="button" className="office-task-action" aria-label={`${run.title} 작업 화면 보기`}
+          aria-pressed={picked} onClick={e => onPreview(run, e.currentTarget)}><ScreenIcon />{run.state === 'done' ? '결과 보기' : '작업 보기'}</button>
+          : canStop ? <button type="button" className="office-task-action" aria-label={scoped ? `${run.title} 작업 중지` : '응답 중지'} onClick={() => onStop(run.id)}>
+            <StopIcon />중지</button> : null}
+        {hasMenu && <button type="button" className="iconbtn office-task-more" aria-label={scoped ? `${run.title} 작업 옵션` : '응답 옵션'}
+          title="작업 옵션" aria-haspopup="dialog" aria-expanded={!!menu} onClick={e => onMenu(menu ? undefined : e.currentTarget)}><MoreIcon /></button>}
+      </div>
     </div>}
     {run.answer && <div className="office-inline-answer"><Answer text={run.answer} openInOffice={false} /></div>}
-    {details && detailsAvailable && <div className="office-task-detail">
-      {run.state === 'review' ? <div className="office-review">
+    {!!run.note && !needsReview && !isStopping && <p className="office-run-note" role={run.state === 'error' ? 'alert' : undefined}>{run.note}</p>}
+    {needsReview && review && <div ref={reviewPanel} tabIndex={-1} className="office-review">
         <b><ShieldIcon />외부 작업은 실행하지 않았어요</b>
         <p>{run.request}</p>
-        <div className="office-detail-actions"><button onClick={() => setDetail(false)}>보류</button>
+        <div className="office-detail-actions"><button onClick={toggleReview}>보류</button>
           <button onClick={() => onStop(run.id)}>요청 취소</button>
           {canPreview && <button className="office-primary" onClick={() => onPrepare(run)}>로컬 점검 요청 작성</button>}</div>
-      </div> : <>
-        {detail === true && run.provider && <span className="office-used-engine">{providerName(run.provider)}</span>}
-        {!!run.note && <p className="office-run-note" role={run.state === 'error' ? 'alert' : undefined}>{run.note}</p>}
-        {canResume && <div className="office-detail-actions">
-          <button className="office-primary" type="button" onClick={() => void onResume(run.id)}><RefreshIcon />
-            {run.state === 'interrupted' || run.state === 'stopped' ? (scoped ? '작업 이어가기' : '답변 이어가기') : '다시 시도'}</button>
-        </div>}
-      </>}
-    </div>}
-    {canResume && !details && <button className="office-run-again" type="button" onClick={() => void onResume(run.id)}><RefreshIcon />
-      {scoped ? '작업 이어가기' : '답변 이어가기'}</button>}
+      </div>}
+    {menu && hasMenu && <Popover anchor={menu} onClose={() => closeMenu()} align="right" minWidth={198} focusWithin adaptive floating>
+      <section className="office-task-options" role="dialog" aria-label={scoped ? `${run.title} 작업 옵션` : '응답 옵션'}>
+        {run.provider && <p><ListIcon /><span>사용한 엔진</span><b>{providerName(run.provider)}</b></p>}
+        {canStage && canResume && <button type="button" onClick={() => onPreview(run, menu)}><ScreenIcon />작업 화면 보기</button>}
+        {canStage && canStop && <button type="button" className="danger" onClick={() => { closeMenu(true); onStop(run.id); }}><StopIcon />이 작업만 중지</button>}
+      </section>
+    </Popover>}
   </li>;
 }
