@@ -59,6 +59,10 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
   return invoke<T>(cmd, args);
 }
 
+export async function updateSpaceIcon(rgba: number[], png: string): Promise<void> {
+  if (inTauri) await call('set_space_icon', { rgba, png });
+}
+
 export async function agentStatus(provider: Provider): Promise<AgentStatus> {
   if (!inTauri) return { installed: false, version: '브라우저 미리보기' };
   return call('agent_status', { provider });

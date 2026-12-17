@@ -20,8 +20,9 @@ export interface AgentProfile {
   name: string;
   shape: AgentShape;
   color: AgentColor;
+  motion: boolean;
 }
-export const DEFAULT_PROFILE: AgentProfile = { name: '', shape: 'round', color: 'coral' };
+export const DEFAULT_PROFILE: AgentProfile = { name: '', shape: 'round', color: 'coral', motion: true };
 export const agentName = (agent: AgentProfile) => agent.name || '내 에이전트';
 
 const characters = new Intl.Segmenter('ko', { granularity: 'grapheme' });
@@ -33,10 +34,11 @@ export function sanitizeAgentName(value: string) {
 
 export function readAgentProfile(value: unknown): AgentProfile {
   if (typeof value !== 'object' || !value) return { ...DEFAULT_PROFILE };
-  const { name, shape, color } = value as Partial<AgentProfile>;
+  const { name, shape, color, motion } = value as Partial<AgentProfile>;
   return {
     name: typeof name === 'string' ? sanitizeAgentName(name) : '',
     shape: SHAPES.some(s => s.id === shape) ? shape! : DEFAULT_PROFILE.shape,
     color: COLORS.some(c => c.id === color) ? color! : DEFAULT_PROFILE.color,
+    motion: motion !== false,
   };
 }

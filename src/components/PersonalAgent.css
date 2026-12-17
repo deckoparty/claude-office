@@ -18,7 +18,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .personal-agent[data-lively] .personal-agent-look { transition: transform .16s ease-out; }
   .personal-agent[data-lively] .personal-agent-eyes { animation: co-agent-blink 8s infinite; }
-  .personal-agent[data-lively][data-mood="working"] .personal-agent-body, .personal-agent--inline[data-mood="working"] .personal-agent-body { animation: co-agent-working 2.8s ease-in-out infinite; }
+  .personal-agent[data-lively][data-mood="working"] .personal-agent-body, .personal-agent--inline[data-motion][data-mood="working"] .personal-agent-body { animation: co-agent-working 2.8s ease-in-out infinite; }
   @keyframes co-agent-blink {
     0%, 89%, 93%, 100% { transform: scaleY(1); }
     91% { transform: scaleY(.12); }

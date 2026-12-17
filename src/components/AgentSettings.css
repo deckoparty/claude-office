@@ -42,3 +42,6 @@
 @media (pointer: coarse) {
   .agent-palette label, .agent-settings-actions button { min-height: 44px; }
 }
+.agent-motion { display: flex; gap: 7px; align-items: center; min-height: 35px; margin-top: 8px; font-size: 13px; color: var(--dim); }
+.agent-motion input { accent-color: var(--accent); }
+.agent-tile-preview { display: flex; align-items: center; gap: 6px; margin-top: 11px; color: var(--dim); font-size: 11.5px; }

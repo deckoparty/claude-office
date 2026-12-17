@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { agentName, COLORS, DEFAULT_PROFILE, MAX_AGENT_NAME, readAgentProfile, SHAPES, type AgentProfile } from '../lib/persona';
 import { PersonalAgent } from './PersonalAgent';
+import { iconUrl } from '../lib/brand';
 import './AgentSettings.css';
 
 export function AgentSettings({ profile, save }: { profile: AgentProfile; save: (agent: AgentProfile) => void }) {
@@ -48,11 +49,15 @@ export function AgentSettings({ profile, save }: { profile: AgentProfile; save: 
             </label>)}
           </div>
         </fieldset>
+        <label className="agent-motion">
+          <input type="checkbox" checked={draft.motion} onChange={e => update({ motion: e.target.checked })} />
+          움직임과 마우스 반응
+        </label>
       </div>
       <div className="agent-profile-preview" aria-label="에이전트 미리보기">
         <PersonalAgent profile={ready} size="preview" reactive />
         <b>{agentName(ready)}</b>
-        <span>미리보기</span>
+        <div className="agent-tile-preview"><img alt="" width={28} height={28} src={iconUrl(ready)} /><span>앱 아이콘</span></div>
       </div>
     </div>
     <div className="agent-settings-actions">

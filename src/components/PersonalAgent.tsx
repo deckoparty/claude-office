@@ -1,13 +1,9 @@
 import { useId, useRef, type PointerEvent, type CSSProperties } from 'react';
-import { COLORS, type AgentMood, type AgentProfile, type AgentShape } from '../lib/persona';
+import { COLORS, type AgentMood, type AgentProfile } from '../lib/persona';
 import './PersonalAgent.css';
 
-const outlines: Record<AgentShape, string> = {
-  round: 'M74 23C96 22 116 38 117 61C120 80 107 99 87 100H62C42 99 30 86 32 66C33 43 49 24 74 23Z',
-  drop: 'M73 14C78 13 83 21 92 31C105 43 117 57 116 73C115 91 101 100 85 100H63C44 99 33 88 34 72C35 55 46 41 59 28C67 19 70 15 73 14Z',
-  perk: 'M49 42C44 36 40 25 42 16C44 8 50 13 54 17C65 23 68 28 71 34C74 33 80 32 83 34C88 25 96 18 105 16C113 14 114 21 111 28C109 36 104 39 102 43C112 51 119 62 117 75C117 90 103 100 85 100H64C46 100 31 89 32 73C31 60 38 48 49 42Z',
-  seed: 'M78 31C99 31 115 47 118 66C121 83 108 98 91 100H58C40 98 28 85 31 69C35 48 55 32 78 31Z',
-};
+import { CHARACTER_OUTLINES, SEED_TOP } from '../lib/brand';
+
 const face = {
   rest: { mouth: 'M71 74c2.2 2.7 5.8 2.7 8 0' },
   working: { mouth: 'M72 75c1.5 1 4.5 1 6 0' },
@@ -22,13 +18,13 @@ interface Props {
 }
 
 export function PersonalAgent({ profile, mood = 'rest', size = 'hero', reactive = false }: Props) {
-  const shape = outlines[profile.shape];
+  const shape = CHARACTER_OUTLINES[profile.shape];
   const palette = COLORS.find(c => c.id === profile.color) ?? COLORS[0];
   const clip = useId();
   const root = useRef<SVGSVGElement>(null);
   const box = useRef<DOMRect | undefined>(undefined);
   const look = (event: PointerEvent<SVGSVGElement>) => {
-    if (!reactive || event.pointerType !== 'mouse' || !root.current ||
+    if (!profile.motion || !reactive || event.pointerType !== 'mouse' || !root.current ||
       matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const bounds = box.current ??= event.currentTarget.getBoundingClientRect();
     const amount = (relative: number) => Math.max(-1, Math.min(1, relative)).toFixed(3);
@@ -40,15 +36,15 @@ export function PersonalAgent({ profile, mood = 'rest', size = 'hero', reactive 
     root.current?.style.removeProperty('--look-x');
     root.current?.style.removeProperty('--look-y');
   };
-  const lively = reactive && (size === 'hero' || size === 'preview');
+  const lively = profile.motion && reactive && (size === 'hero' || size === 'preview');
   return <svg ref={root} className={'personal-agent personal-agent--' + size} viewBox="0 0 150 119" aria-hidden="true" focusable="false"
-    data-mood={mood} data-lively={lively || undefined} data-agent-shape={profile.shape} data-agent-color={profile.color}
+    data-mood={mood} data-motion={profile.motion || undefined} data-lively={lively || undefined} data-agent-shape={profile.shape} data-agent-color={profile.color}
     style={{ '--pet-color': palette.body, '--pet-shade': palette.dim, '--pet-face': palette.face, '--pet-glint': palette.glint } as CSSProperties}
     onPointerMove={reactive ? look : undefined} onPointerLeave={reactive ? reset : undefined}>
     <defs><clipPath id={clip}><path d={shape} /></clipPath></defs>
     <ellipse cx="75" cy="104" rx="34" ry="5" className="personal-agent-floor" />
     <g className="personal-agent-body">
-      {profile.shape === 'seed' && <path d="M72 35c-3-6-9-7-13-12 0-3 4-4 7-3 5 1 8 6 10 11 1-9 7-16 17-17 4 0 5 3 3 6-5 6-13 7-18 16Z"
+      {profile.shape === 'seed' && <path d={SEED_TOP}
         fill="var(--pet-shade)" stroke="var(--pet-face)" strokeOpacity=".3" strokeWidth="1.25" strokeLinejoin="round" />}
       <path d={shape} fill="var(--pet-color)" stroke="var(--pet-face)" strokeWidth="1.4" strokeOpacity=".24" />
       <g clipPath={`url(#${clip})`}>

@@ -557,6 +557,48 @@ fn cancel_agent(runs: State<'_, Runs>, run_id: String) {
     }
 }
 
+const SPACE_ICON_PX: u32 = 96;
+
+/// Runtime window/Dock art only. No file path, installer resource, or shortcut
+/// is mutable through this command.
+#[tauri::command]
+async fn set_space_icon(webview: tauri::Webview, rgba: Vec<u8>, png: String) -> Result<(), String> {
+    if webview.label() != "main" || rgba.len() != (SPACE_ICON_PX * SPACE_ICON_PX * 4) as usize || png.len() > 132_000 {
+        return Err("앱 아이콘 형식을 확인할 수 없어요.".into());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use base64::Engine;
+        use objc2::{AnyThread, MainThreadMarker};
+        use objc2_app_kit::{NSApplication, NSImage};
+        use objc2_foundation::NSData;
+        let bytes = base64::engine::general_purpose::STANDARD.decode(png).map_err(|_| "아이콘 값을 읽을 수 없어요.")?;
+        let shape = SPACE_ICON_PX.to_be_bytes();
+        if bytes.get(..8) != Some(b"\x89PNG\r\n\x1a\n") || bytes.get(12..16) != Some(b"IHDR")
+            || bytes.get(16..20) != Some(shape.as_slice()) || bytes.get(20..24) != Some(shape.as_slice()) {
+            return Err("이 크기의 PNG 아이콘을 사용할 수 없어요.".into());
+        }
+        let (send, receive) = std::sync::mpsc::channel();
+        webview.app_handle().run_on_main_thread(move || {
+            let result = (|| {
+                let main = MainThreadMarker::new().ok_or("아이콘을 바꿀 수 없는 스레드예요.")?;
+                let image = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(&bytes)).ok_or("아이콘을 읽지 못했어요.")?;
+                // Apple's AppKit property updates the live application image,
+                // without altering the bundle's signed files.
+                unsafe { NSApplication::sharedApplication(main).setApplicationIconImage(Some(&image)); }
+                Ok::<(), &'static str>(())
+            })();
+            let _ = send.send(result);
+        }).map_err(|e| e.to_string())?;
+        tauri::async_runtime::spawn_blocking(move || receive.recv_timeout(std::time::Duration::from_secs(3)))
+            .await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?.map_err(str::to_owned)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        webview.window().set_icon(tauri::image::Image::new_owned(rgba, SPACE_ICON_PX, SPACE_ICON_PX)).map_err(|e| e.to_string())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Claude 가 앱 안의 브라우저에 붙을 수 있게 디버그 포트를 연다. 실행할 때마다 임시 포트를 쓰고 이 PC(127.0.0.1) 안에서만 열린다.
@@ -574,7 +616,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             agent_status, load_state, save_state, ensure_project_dir, list_files, read_text,
             open_path, open_url, save_attachment, read_data_url, run_agent, cancel_agent, office_progress,
-            browser_info, browser_show, browser_hide, browser_go, browser_action, browser_url
+            browser_info, browser_show, browser_hide, browser_go, browser_action, browser_url, set_space_icon
         ])
         .build(tauri::generate_context!())
         .expect("Claude Office 를 시작하지 못했습니다")

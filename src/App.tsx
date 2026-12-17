@@ -6,6 +6,8 @@ import { Progress } from './components/Progress';
 import { Home } from './components/Home';
 import { OfficeDesk } from './components/OfficeDesk';
 import { OfficeSearch } from './components/OfficeSearch';
+import { SpaceBrandRuntime } from './components/SpaceIcon';
+import { APP_NAME } from './lib/brand';
 import { Settings, type ColorMode, type SettingsTab } from './components/Settings';
 import { NewSessionDialog } from './components/NewSession';
 import { Confirm, type Ask } from './components/Confirm';
@@ -90,7 +92,7 @@ function OfficeRecovery({ retry }: { retry: () => Promise<void> }) {
   return (
     <main className="office-recovery" aria-labelledby="recovery-title">
       <section>
-        <p className="recovery-brand">Claude Office</p>
+        <p className="recovery-brand">{APP_NAME}</p>
         <h1 id="recovery-title">저장된 세션을 열지 못했어요.</h1>
         <p>기존 데이터는 그대로 두었습니다. 저장소가 다시 연결되면 재시도해 주세요.</p>
         <div className="actions">
@@ -169,7 +171,7 @@ export default function App() {
   useEffect(() => { setExpanded(false); }, [browserFocus]);
 
   if (loadError) return <OfficeRecovery retry={init} />;
-  if (!ready) return <div className="boot" role="status">Claude Office를 여는 중…</div>;
+  if (!ready) return <div className="boot" role="status">{APP_NAME}를 여는 중…</div>;
 
   const today = data.today.map((id) => data.projects.find((p) => p.id === id)).filter((p) => !!p);
   const project = data.projects.find((p) => p.id === activeId);
@@ -206,6 +208,7 @@ export default function App() {
     <div className="shell" onFocusCapture={e => {
       if (e.target instanceof HTMLElement && !e.target.closest('.shell-modal')) lastShellFocus.current = e.target;
     }}>
+      <SpaceBrandRuntime />
       <div className="shell-context" inert={modal ? true : undefined}>
         <TitleBar
           onBack={view !== 'home' ? goHome : undefined}

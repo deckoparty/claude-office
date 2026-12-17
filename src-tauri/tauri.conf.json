@@ -10,7 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "Claude Office", "decorations": false, "width": 1360, "height": 860, "minWidth": 600, "minHeight": 528 }],
+    "windows": [{ "title": "스페이스", "decorations": false, "width": 1360, "height": 860, "minWidth": 600, "minHeight": 528 }],
     "security": { "csp": null }
   },
   "bundle": {
