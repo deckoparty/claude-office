@@ -1,15 +1,8 @@
-import { useEffect, useMemo } from 'react';
-import { appDisplayName, iconCanvas, iconUrl, MARK_SIZE } from '../lib/brand';
+import { useEffect } from 'react';
+import { APP_ICON_URL, appDisplayName, appIconCanvas, MARK_SIZE } from '../lib/brand';
 import { inTauri, updateSpaceIcon } from '../lib/bridge';
-import { useStore } from '../store';
 
-function useCurrentIcon() {
-  const shape = useStore(s => s.settings.persona.shape);
-  const color = useStore(s => s.settings.persona.color);
-  return useMemo(() => ({ shape, color }), [shape, color]);
-}
 export function SpaceBrandRuntime() {
-  const profile = useCurrentIcon();
   useEffect(() => {
     const paintTitle = () => { document.title = appDisplayName(navigator.language); };
     paintTitle();
@@ -23,18 +16,18 @@ export function SpaceBrandRuntime() {
       node.rel = 'icon';
       document.head.append(node);
     }
-    node.href = iconUrl(profile);
+    node.href = APP_ICON_URL;
     if (!inTauri) return;
     let stale = false;
-    void iconCanvas(profile).then(({ canvas, context }) => {
+    void appIconCanvas().then(({ canvas, context }) => {
       if (stale) return;
       const rgba = Array.from(context.getImageData(0, 0, MARK_SIZE, MARK_SIZE).data);
       const png = canvas.toDataURL('image/png').split(',')[1];
       return updateSpaceIcon(rgba, png);
     }).catch(() => {
-      // Local icon stays in sync even when the OS cannot refresh its shell.
+      // Keep the packaged icon if the OS cannot refresh the window or Dock.
     });
     return () => { stale = true; };
-  }, [profile]);
+  }, []);
   return null;
 }
