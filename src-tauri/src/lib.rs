@@ -8,6 +8,8 @@ use tauri::ipc::Channel;
 use tauri::{Manager, State};
 mod run_receipts;
 mod engines;
+mod codex_quota;
+use codex_quota::{codex_quota, UsageState};
 use engines::{codex_office_args, safe_session_id, Engine};
 use run_receipts::{office_id, Feed, Receipts};
 
@@ -633,8 +635,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Runs::default())
         .manage(Receipts::default())
+        .manage(UsageState::default())
         .invoke_handler(tauri::generate_handler![
-            agent_status, load_state, save_state, ensure_project_dir, list_files, read_text,
+            agent_status, codex_quota, load_state, save_state, ensure_project_dir, list_files, read_text,
             open_path, open_url, save_attachment, read_data_url, run_agent, cancel_agent, office_progress,
             browser_info, browser_show, browser_hide, browser_go, browser_action, browser_url, set_space_icon
         ])

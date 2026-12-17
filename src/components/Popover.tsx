@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { createPortal } from 'react-dom';
 
 /** Keep a nested panel by its trigger, including window resizing and list updates. */
-export function Popover({ anchor, onClose, children, align = 'left', minWidth, focusWithin = false, adaptive = false, floating = false, visible = true }: {
-  anchor: HTMLElement; onClose: () => void; children: ReactNode; align?: 'left' | 'right'; minWidth?: number; focusWithin?: boolean; adaptive?: boolean; floating?: boolean; visible?: boolean;
+export function Popover({ anchor, onClose, children, align = 'left', minWidth, maxHeight, focusWithin = false, adaptive = false, floating = false, visible = true }: {
+  anchor: HTMLElement; onClose: () => void; children: ReactNode; align?: 'left' | 'right'; minWidth?: number; maxHeight?: number; focusWithin?: boolean; adaptive?: boolean; floating?: boolean; visible?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number; width: number; height: number; sheet?: boolean } | null>(null);
@@ -17,7 +17,7 @@ export function Popover({ anchor, onClose, children, align = 'left', minWidth, f
       if (adaptive && window.innerWidth <= 520) {
         const width = Math.min(440, (screen?.width ?? window.innerWidth) - 16);
         const viewportHeight = screen?.height ?? window.innerHeight;
-        const height = Math.max(1, Math.min(390, viewportHeight - 26));
+        const height = Math.max(1, Math.min(maxHeight ?? 390, viewportHeight - 26));
         const size = Math.min(height, popup.scrollHeight + 2);
         const top = (screen?.offsetTop ?? 0) + viewportHeight - size - 12;
         const left = (screen?.offsetLeft ?? 0) + ((screen?.width ?? window.innerWidth) - width) / 2;
@@ -26,11 +26,11 @@ export function Popover({ anchor, onClose, children, align = 'left', minWidth, f
         return;
       }
       const w = popup.offsetWidth;
-      const naturalHeight = Math.min(320, popup.scrollHeight + 2);
+      const naturalHeight = Math.min(maxHeight ?? 320, popup.scrollHeight + 2);
       const below = window.innerHeight - a.bottom - 14;
       const above = a.top - 14;
       const up = below < naturalHeight && above > below;
-      const height = Math.max(0, Math.min(320, up ? above : below));
+      const height = Math.max(0, Math.min(maxHeight ?? 320, up ? above : below));
       const left = Math.max(8, Math.min(align === 'right' ? a.right - w : a.left, window.innerWidth - w - 8));
       const top = up ? Math.max(8, a.top - Math.min(height, naturalHeight) - 6) : a.bottom + 6;
       const width = Math.min(Math.max(0, window.innerWidth - 16), Math.max(minWidth ?? 0, anchor.offsetWidth));
@@ -50,7 +50,7 @@ export function Popover({ anchor, onClose, children, align = 'left', minWidth, f
       window.visualViewport?.removeEventListener('resize', place);
       window.visualViewport?.removeEventListener('scroll', place);
     };
-  }, [anchor, align, minWidth, adaptive]);
+  }, [anchor, align, minWidth, maxHeight, adaptive]);
 
   const placed = !!pos;
   useLayoutEffect(() => {

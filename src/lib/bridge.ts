@@ -63,6 +63,9 @@ export async function agentStatus(provider: EngineId): Promise<AgentStatus> {
   if (!inTauri) return { installed: false, version: '브라우저 미리보기' };
   return call('agent_status', { provider });
 }
+export async function fetchCodexQuota(includeDaily: boolean): Promise<unknown> {
+  return inTauri ? call('codex_quota', { includeDaily }) : null;
+}
 export async function loadData(): Promise<unknown> {
   const raw = inTauri ? await call<string | null>('load_state') : localStorage.getItem(LS_KEY);
   if (raw === null) return null; // 파일 또는 저장 키가 실제로 없는 경우만 처음 실행이다.
