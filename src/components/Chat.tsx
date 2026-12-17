@@ -199,8 +199,9 @@ function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef,
       onDrop={e => { e.preventDefault(); setOver(false); add([...e.dataTransfer.files]); }}
     >
       <header className="direct-chat-head">
-        <button ref={stageToggleRef} type="button" className="office-task-action" aria-expanded={stageOpen} onClick={onStageToggle}>
-          <ScreenIcon />{stageOpen ? '작업 닫기' : '작업 보기'}
+        <button ref={stageToggleRef} type="button" className="office-task-action direct-stage-toggle" aria-expanded={stageOpen}
+          aria-label={stageOpen ? '작업 닫기' : '작업 보기'} onClick={onStageToggle}>
+          <ScreenIcon /><span>{stageOpen ? '작업 닫기' : '작업 보기'}</span>
         </button>
         <span className="panetools">
           <button ref={listBtn} className="iconbtn" aria-label={`대화 목록 (${count})`} aria-expanded={list} title="대화 목록"

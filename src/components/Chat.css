@@ -146,17 +146,20 @@
 @media (min-width: 760px) {
   .app.chat-expanded .direct-chat .thread { width: min(100%, 704px); padding-inline: 24px; }
 }
-@media (min-width: 760px) {
-  .app.chat-expanded .direct-chat .direct-chat-head { position: absolute; z-index: 2; top: 3px; right: max(6px, calc((100% - 704px) / 2 + 7px)); }
-}
+.app.chat-expanded .direct-chat .direct-chat-head { position: absolute; z-index: 2; top: 3px; right: max(6px, calc((100% - 704px) / 2 + 7px)); }
 @media (max-width: 855px) {
   .direct-chat.direct-welcome .direct-conversation { width: min(690px, calc(100% - 36px)); }
   .direct-chat .thread { padding-inline: 17px; }
 }
 @media (max-width: 430px) {
   .direct-chat.direct-welcome .direct-conversation { width: calc(100% - 32px); padding-block: 14px clamp(28px, 11dvh, 75px); }
-  .direct-chat-head { padding-inline: 9px; }
+  .direct-chat-head { padding-inline: 3px; gap: 2px; }
+  .direct-chat-head .panetools .iconbtn { width: 35px; height: 39px; }
   .direct-chat .thread { padding-inline: 10px; }
+}
+@media (max-width: 360px) {
+  .direct-stage-toggle span { display: none; }
+  .direct-stage-toggle { min-width: 32px; min-height: 34px; justify-content: center; }
 }
 @media (pointer: coarse) {
   .direct-chat-head .panetools button { width: 44px; height: 44px; }

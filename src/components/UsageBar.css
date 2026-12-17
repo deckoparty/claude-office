@@ -56,9 +56,9 @@
   .titlebar:has(.usage-trigger) .wincontrols { margin-left: 1px; }
   .titlebar:has(.usage-trigger) .wincontrols button { width: 30px; }
 }
-/* Leave an actual title slot in the 320px native window: the usage indicator
+/* Leave an actual title slot in narrow native windows: the usage indicator
    must not push the Drop menu across the adjacent clickable region. */
-@media (max-width: 360px) {
+@media (max-width: 420px) {
   .titlebar:has(.tb-title .editable):has(.usage-trigger) { padding-inline-start: 5px; }
   .titlebar:has(.tb-title .editable):has(.usage-trigger) :is(.tb-left, .tb-right) { gap: 1px; }
   .titlebar:has(.tb-title .editable):has(.usage-trigger) .tb-left > :is(.tb-back, .tb-spaces, .iconbtn) {
@@ -68,6 +68,7 @@
   .titlebar:has(.tb-title .editable):has(.usage-trigger) .wincontrols button { width: 27px; }
   .titlebar:has(.tb-title .editable) .usage-trigger:has(b) svg { display: none; }
   .titlebar:has(.tb-title .editable) .tb-title .editable { font-size: 13px; }
+  .titlebar:has(.tb-title .editable):has(.usage-trigger) .tb-title > .office-project-mark { display: none; }
 }
 @media (pointer: coarse) {
   .usage-panel header .iconbtn, .usage-switch button, .usage-history-switch button, .usage-details-trigger { min-height: 44px; }
