@@ -147,8 +147,6 @@
 .office-detail-actions button { white-space: normal; background: var(--raise); min-height: 32px; padding: 4px 8px; }
 .office-detail-actions .office-primary { color: var(--bg); background: var(--text); border-color: transparent; font-weight: 620; }
 .office-notice { display: flex; align-items: center; gap: 7px; justify-content: space-between; color: var(--err); font-size: 13px; }
-.office-jump { align-self: center; font-size: 12.5px; border-radius: 16px; }
-.office-jump svg { vertical-align: middle; transform: rotate(90deg); }
 .office-detached-empty { color: var(--dim); }
 
 @media (max-width: 855px) {
@@ -210,3 +208,9 @@
 .conversation-attachments svg { width: 13px; height: 13px; flex: none; }
 .office-thread .office-inline-answer { font-size: 14.5px; letter-spacing: -.004em; line-height: 1.72; }
 .office-thread .office-inline-answer .answer-actions { margin-top: 4px; color: var(--faint); }
+
+/* The narrow split keeps the control reachable without crowding the title. */
+@media (min-width: 856px) and (max-width: 1080px) {
+  .office-stage-secondary.stage-chat-only { min-width: 36px; }
+  .office-stage-secondary.stage-chat-only > span { display: none; }
+}

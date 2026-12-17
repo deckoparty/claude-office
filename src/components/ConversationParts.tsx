@@ -51,6 +51,8 @@ export function ConversationAnswer({ text, direct, streaming, after }: { text: s
   </div>;
 }
 
-export function ConversationLatest({ onClick }: { onClick: () => void }) {
-  return <button type="button" className="office-jump" onClick={onClick}>최신 대화로 <ChevronIcon /></button>;
+export function ConversationLatest({ onClick }: { onClick: (byKeyboard: boolean) => void }) {
+  return <div className="conversation-return">
+    <button type="button" className="office-jump" onClick={e => onClick(e.detail === 0)}>최신 대화로 <ChevronIcon /></button>
+  </div>;
 }

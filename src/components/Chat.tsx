@@ -206,8 +206,8 @@ function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef,
     >
       <header className="direct-chat-head">
         <button ref={stageToggleRef} type="button" className="office-task-action direct-stage-toggle" aria-expanded={stageOpen}
-          aria-label={stageOpen ? '작업 닫기' : '작업 보기'} onClick={onStageToggle}>
-          <ScreenIcon /><span>{stageOpen ? '작업 닫기' : '작업 보기'}</span>
+          aria-label={stageOpen ? '채팅만 보기' : '작업 보기'} onClick={onStageToggle}>
+          <ScreenIcon /><span>{stageOpen ? '채팅만 보기' : '작업 보기'}</span>
         </button>
         <span className="panetools">
           <button ref={listBtn} className="iconbtn" aria-label={`대화 목록 (${count})`} aria-expanded={list} title="대화 목록"
@@ -228,7 +228,8 @@ function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef,
       <ConversationPresence profile={settings.persona} mood={active ? 'working' : interruption ? 'attention' : 'rest'}
         hero={hero} status={active ? '작업 중' : interruption ? '확인할 일 있음' : undefined} settings={onPersona} />
       {empty && <h2 className="direct-welcome-title">{welcomePrompt}</h2>}
-      <div id="transcript" className="msgs conversation-reading" hidden={empty} ref={viewport} role="log" aria-label="대화 기록" aria-live="polite" aria-relevant="additions"
+      <div className="conversation-viewport" hidden={empty}>
+      <div id="transcript" className="msgs conversation-reading" ref={viewport} role="log" aria-label="대화 기록" aria-live="polite" aria-relevant="additions"
         onScroll={({ currentTarget: el }) => {
           if (!el.clientHeight) return;
           syncConversationFade(el);
@@ -260,7 +261,11 @@ function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef,
           )}
         </div>
       </div>
-      {!empty && away && <ConversationLatest onClick={latest} />}
+      {!empty && away && <ConversationLatest onClick={byKeyboard => {
+        latest();
+        if (byKeyboard) field.current?.focus({ preventScroll: true });
+      }} />}
+      </div>
       <div className={'office-compose' + (hero ? ' hero-compose' : '')}>
       {notice && <div className="office-notice" role="alert"><span>{notice}</span>
         <button className="iconbtn" aria-label="알림 닫기" onClick={() => updateDraft(id, { notice: '' })}><CloseIcon /></button></div>}

@@ -141,7 +141,6 @@
 .app .direct-chat .office-compose .composer { margin: 0; }
 .direct-chat:not(.direct-welcome) .direct-welcome-title { font-size: 22px; margin-bottom: 12px; }
 .direct-chat .office-run-note { margin: 2px 0 0; color: var(--err); }
-.direct-chat .office-jump { margin-block-end: 5px; }
 .drop-stage-navigation { display: flex; justify-content: space-between; padding: 0 9px; }
 @media (min-width: 760px) {
   .app.chat-expanded .direct-chat .thread { width: min(100%, var(--conversation-measure)); padding-inline: 24px; }

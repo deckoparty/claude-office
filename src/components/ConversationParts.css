@@ -20,3 +20,26 @@
 @media (forced-colors: active) {
   .conversation-reading[data-scrolled] { -webkit-mask-image: none; mask-image: none; }
 }
+
+/* The jump action is an overlay within the transcript, not a flex row. */
+.conversation-viewport {
+  display: flex; flex-direction: column; flex: 1; position: relative; min-width: 0; min-height: 0;
+}
+.conversation-viewport[hidden] { display: none; }
+.conversation-return {
+  position: absolute; inset: auto 0 9px;
+  z-index: 2; display: flex; justify-content: center; pointer-events: none;
+}
+.conversation-return .office-jump {
+  display: flex; align-items: center; gap: 5px; min-height: 33px; padding: 5px 9px 5px 12px;
+  pointer-events: auto; margin: 0; border: 1px solid var(--hair-2); border-radius: 18px;
+  color: var(--text); background: var(--raise); font-size: 12.5px; box-shadow: var(--quiet-shadow);
+}
+.conversation-return .office-jump svg { width: 13px; height: 13px; transform: rotate(90deg); }
+.conversation-return .office-jump:hover { border-color: var(--accent); }
+@supports (backdrop-filter: blur(8px)) {
+  .conversation-return .office-jump {
+    background: color-mix(in srgb, var(--raise) 94%, transparent); backdrop-filter: blur(8px);
+  }
+}
+@media (pointer: coarse) { .conversation-return .office-jump { min-height: 44px; } }

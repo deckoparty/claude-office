@@ -142,7 +142,8 @@ export default function App() {
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const [sessions, setSessions] = useState<HTMLElement | null>(null);
   const [rail, setRail] = useState<boolean | null>(null);
-  const [workIntent, setWorkIntent] = useState<{ project: string; open: boolean; explicit: boolean; dismissed?: string }>();
+  const [workIntent, setWorkIntent] = useState<{ project: string; open: boolean; explicit: boolean }>();
+  const [chatOnlyDrops, setChatOnlyDrops] = useState(() => new Set<string>());
   const [dropDesign, setDropDesign] = useState<{ target: DesignTarget; trigger: HTMLElement; full?: boolean }>();
   const dropStageToggle = useRef<HTMLButtonElement>(null);
   const dropStageReturn = useRef<HTMLButtonElement>(null);
@@ -192,13 +193,18 @@ export default function App() {
   };
   const closeDropStage = () => {
     if (!selectedWork) return;
-    setWorkIntent({ project: selectedWork.id, open: false, explicit: true, dismissed: workReceipt });
+    setChatOnlyDrops(previous => new Set([...previous,selectedWork.id]));
+    setWorkIntent({ project: selectedWork.id, open: false, explicit: true });
     requestAnimationFrame(() => dropStageToggle.current?.focus({ preventScroll:true }));
   };
   const openDropStage = () => {
     if (!selectedWork) return;
     setDropDesign(undefined);
     setFreshDrop(null);
+    setChatOnlyDrops(previous => {
+      if (!previous.has(selectedWork.id)) return previous;
+      const next = new Set(previous); next.delete(selectedWork.id); return next;
+    });
     setWorkIntent({ project:selectedWork.id, open:true, explicit:true });
     if (stageNarrow) requestAnimationFrame(() => dropStageReturn.current?.focus({ preventScroll:true }));
   };
@@ -248,13 +254,17 @@ export default function App() {
   useEffect(() => { setSessions(null); setMenu(null); setEngineOverlay(false); }, [activeId, view, compact]);
   useEffect(() => { if (view !== 'work' || activeId !== freshDrop) setFreshDrop(null); }, [activeId, view, freshDrop]);
   useEffect(() => {
-    if (!stageRoomy || !selectedWork || !workingDrop) return;
-    setWorkIntent(prev => prev?.project === selectedWork.id && (prev.open || prev.dismissed === workReceipt)
+    if (!stageRoomy || !selectedWork || !workingDrop || chatOnlyDrops.has(selectedWork.id)) return;
+    setWorkIntent(prev => prev?.project === selectedWork.id && prev.open
       ? prev : { project:selectedWork.id, open:true, explicit:false });
-  }, [stageRoomy, selectedWork?.id, workingDrop, workReceipt]);
+  }, [stageRoomy, selectedWork?.id, workingDrop, workReceipt, chatOnlyDrops]);
   const previousBrowserFocus = useRef(browserFocus);
   useEffect(() => {
     if (previousBrowserFocus.current !== browserFocus && view === 'work' && activeId) {
+      setChatOnlyDrops(previous => {
+        if (!previous.has(activeId)) return previous;
+        const next = new Set(previous); next.delete(activeId); return next;
+      });
       setWorkIntent({ project:activeId, open:true, explicit:true });
     }
     previousBrowserFocus.current = browserFocus;
@@ -397,7 +407,7 @@ export default function App() {
                 design={currentDesign.design} onClose={closeDropDesign}
                 expand={stageNarrow ? undefined : { full: !!dropDesign.full, toggle: () => setDropDesign(d => d && ({...d,full: !d.full})) }} />}
               {stageOpen && !compareOpen && stageNarrow && <header className="drop-stage-navigation">
-                <button ref={dropStageReturn} className="office-stage-secondary stage-back" type="button" onClick={closeDropStage}><BackIcon />대화</button>
+                <button ref={dropStageReturn} className="office-stage-secondary stage-back" type="button" aria-label="채팅만 보기" onClick={closeDropStage}><BackIcon />대화</button>
                 {workingDrop && <button className="office-stage-secondary" type="button" onClick={() => useStore.getState().stop(project.id)}><StopIcon />이 작업 중지</button>}
               </header>}
               <div className="drop-stage-live" hidden={compareOpen}>
