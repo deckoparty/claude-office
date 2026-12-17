@@ -1,4 +1,5 @@
 import type { RunOptions } from './profiles';
+import { DEFAULT_PROFILE, readAgentProfile, type AgentProfile } from './persona';
 
 export type Provider = 'claude' | 'codex' | 'gemini';
 
@@ -11,15 +12,18 @@ export const providerName = (p: Provider) => PROVIDERS.find((x) => x.id === p)?.
 
 export interface Settings extends RunOptions {
   provider: Provider;
+  persona: AgentProfile;
 }
 
 const KEY = 'claude-office/settings';
-export const DEFAULT_SETTINGS: Settings = { team: false, saver: true, provider: 'claude' };
+export const DEFAULT_SETTINGS: Settings = { team: false, saver: true, provider: 'claude', persona: DEFAULT_PROFILE };
 
 export function loadSettings(): Settings {
   try {
     const s = { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } as Settings;
-    return PROVIDERS.some((p) => p.id === s.provider) ? s : DEFAULT_SETTINGS;
+    return { team: s.team === true, saver: s.saver !== false,
+      provider: PROVIDERS.some((p) => p.id === s.provider) ? s.provider : DEFAULT_SETTINGS.provider,
+      persona: readAgentProfile(s.persona) };
   } catch {
     return DEFAULT_SETTINGS;
   }

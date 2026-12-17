@@ -2,22 +2,24 @@ import { useState } from 'react';
 import { useStore } from '../store';
 import { inTauri, openPath } from '../lib/bridge';
 import { PROVIDERS, type Provider } from '../lib/settings';
+import { AgentSettings } from './AgentSettings';
 
 const TABS = [
+  { id: 'agent', name: '내 에이전트' },
   { id: 'look', name: '화면' },
   { id: 'model', name: '모델' },
   { id: 'work', name: '작업 방식' },
   { id: 'store', name: '저장' },
 ] as const;
-type Tab = (typeof TABS)[number]['id'];
+export type SettingsTab = (typeof TABS)[number]['id'];
 export type ColorMode = 'system' | 'light' | 'dark';
 const THEMES: { id: ColorMode; name: string }[] = [
   { id: 'system', name: '시스템' }, { id: 'light', name: '밝게' }, { id: 'dark', name: '어둡게' },
 ];
 
-export function Settings({ close, theme, setTheme }: { close: () => void; theme: ColorMode; setTheme: (t: ColorMode) => void }) {
+export function Settings({ close, theme, setTheme, initial = 'look' }: { close: () => void; theme: ColorMode; setTheme: (t: ColorMode) => void; initial?: SettingsTab }) {
   const { agents, data, settings, setSettings } = useStore();
-  const [tab, setTab] = useState<Tab>('look');
+  const [tab, setTab] = useState<SettingsTab>(initial);
   const notClaude = settings.provider !== 'claude';
 
   return (
@@ -32,6 +34,7 @@ export function Settings({ close, theme, setTheme }: { close: () => void; theme:
 
         <div className="setbody">
           <div className="settings-panel" key={tab}>
+            {tab === 'agent' && <AgentSettings profile={settings.persona} save={persona => setSettings({ persona })} />}
             {tab === 'look' && (
               <section>
                 <h4>테마</h4>

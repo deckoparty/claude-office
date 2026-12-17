@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OfficeData, Project } from '../types';
 import type { ChatRequest } from './bridge';
 import { createOffice } from './officeController';
+import { DEFAULT_PROFILE } from './persona';
 
 const { runChat, officeReceipt } = vi.hoisted(() => ({ runChat: vi.fn<(req: ChatRequest) => Promise<void>>(), officeReceipt: vi.fn() }));
 vi.mock('./bridge', () => ({ inTauri: true, runChat, officeReceipt, saveAttachment: vi.fn() }));
@@ -11,7 +12,7 @@ const taskKey = () => 'office_b886f149-23ca-45cf-a2ac-1c37e345b66e';
 let save: ReturnType<typeof vi.fn<() => Promise<void>>>;
 function setup(projects = [target('t', '트윌룸'), target('d', '덱코'), target('l', '덱코랜드')]) {
   const data = { version: 3, projects, sections: [], today: [], usage: { runs: 0, costUsd: 0, inputTokens: 0, outputTokens: 0, cacheTokens: 0 } } as OfficeData;
-  const state = { data, ready: true, running: [] as string[], settings: { provider: 'claude' as const, saver:true, team:false }, claude:true };
+  const state = { data, ready: true, running: [] as string[], settings: { provider: 'claude' as const, saver:true, team:false, persona: DEFAULT_PROFILE }, claude:true };
   const persist = vi.fn<() => Promise<void>>().mockResolvedValue();
   save = persist;
   let sequence = 0;

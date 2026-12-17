@@ -6,7 +6,7 @@ import { Progress } from './components/Progress';
 import { Home } from './components/Home';
 import { OfficeDesk } from './components/OfficeDesk';
 import { OfficeSearch } from './components/OfficeSearch';
-import { Settings, type ColorMode } from './components/Settings';
+import { Settings, type ColorMode, type SettingsTab } from './components/Settings';
 import { NewSessionDialog } from './components/NewSession';
 import { Confirm, type Ask } from './components/Confirm';
 import { AskDialog } from './components/AskDialog';
@@ -112,7 +112,7 @@ function OfficeRecovery({ retry }: { retry: () => Promise<void> }) {
 export default function App() {
   const { ready, loadError, init, data, running, view, activeId, goHome, goLibrary, openSession, deleteSession, renameSession, browserFocus, dismissAsk } = useStore();
   const [newIn, setNewIn] = useState<string | null>(null);
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState<SettingsTab | null>(null);
   const confirmedClose = useRef(false);
   const closePrompt = useRef(false);
   const [projectSearch, setProjectSearch] = useState<HTMLButtonElement | null>(null);
@@ -183,7 +183,7 @@ export default function App() {
   const closeModal = () => {
     if (modal === 'confirm') { setAsk(null); closePrompt.current = false; }
     if (modal === 'new') setNewIn(null);
-    if (modal === 'settings') setSettings(false);
+    if (modal === 'settings') setSettings(null);
     if (modal === 'information' && project) dismissAsk(project.id);
   };
   const sessionList = inWork && (
@@ -209,7 +209,7 @@ export default function App() {
       <div className="shell-context" inert={modal ? true : undefined}>
         <TitleBar
           onBack={view !== 'home' ? goHome : undefined}
-          onSettings={() => { setSessions(null); setMenu(null); setProjectSearch(null); setSettings(true); }}
+          onSettings={() => { setSessions(null); setMenu(null); setProjectSearch(null); setSettings('look'); }}
           navigation={view === 'home' ? <>
             <IconButton label="세션 기록" onClick={goLibrary}><HistoryIcon /></IconButton>
             <button type="button" className="iconbtn" aria-label="프로젝트 검색" title="프로젝트 검색" aria-expanded={!!projectSearch}
@@ -248,7 +248,7 @@ export default function App() {
           </>}
         />
 
-        <OfficeDesk hidden={view !== 'home'} overlay={overlay} onLibrary={goLibrary} onNew={() => setNewIn(data.sections[0]?.id ?? '')} />
+        <OfficeDesk hidden={view !== 'home'} overlay={overlay} onLibrary={goLibrary} onPersona={() => setSettings('agent')} onNew={() => setNewIn(data.sections[0]?.id ?? '')} />
         {inWork ? (
           <div className={`app${docked ? ' with-rail' : ''}${phone ? chatOpen ? ' chat-expanded' : ' chat-docked' : ''}`}>
             {docked && sessionList}
@@ -262,7 +262,7 @@ export default function App() {
         <UsageBar />
       </div>
       {modal && <ModalScope key={modal} close={closeModal} restore={lastShellFocus.current}>
-        {modal === 'settings' && <Settings close={closeModal} theme={theme} setTheme={setTheme} />}
+        {modal === 'settings' && settings && <Settings close={closeModal} theme={theme} setTheme={setTheme} initial={settings} />}
         {modal === 'information' && project && <AskDialog key={`${project.id}:${project.ask?.map(f => f.label).join('|')}`} project={project} />}
         {modal === 'confirm' && ask && <Confirm ask={ask} close={closeModal} />}
         {modal === 'new' && newIn !== null && <NewSessionDialog sectionId={newIn} close={closeModal} />}

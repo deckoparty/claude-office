@@ -1,0 +1,31 @@
+/* One character in the home/office header. No cursor marker is simulated. */
+.personal-agent {
+  display: block; overflow: visible; flex: none;
+  --look-x: 0; --look-y: 0;
+}
+.personal-agent--hero { width: 150px; height: 119px; }
+.personal-agent--preview { width: 146px; height: 116px; }
+.personal-agent--inline { width: 38px; height: 30px; }
+.personal-agent--option { width: 54px; height: 43px; }
+.personal-agent-floor { fill: #000; opacity: .10; }
+:root[data-theme="dark"] .personal-agent-floor { opacity: .26; }
+
+.personal-agent-look { transform: translate(calc(var(--look-x) * 3.8px), calc(var(--look-y) * 2.35px)); }
+.personal-agent-eyes { transform-origin: 50% 55%; }
+.personal-agent--inline .personal-agent-floor, .personal-agent--option .personal-agent-floor { display: none; }
+.personal-agent--inline, .personal-agent--option { margin-block: -3px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .personal-agent[data-lively] .personal-agent-look { transition: transform .16s ease-out; }
+  .personal-agent[data-lively] .personal-agent-eyes { animation: co-agent-blink 8s infinite; }
+  .personal-agent[data-lively][data-mood="working"] .personal-agent-body, .personal-agent--inline[data-mood="working"] .personal-agent-body { animation: co-agent-working 2.8s ease-in-out infinite; }
+  @keyframes co-agent-blink {
+    0%, 89%, 93%, 100% { transform: scaleY(1); }
+    91% { transform: scaleY(.12); }
+  }
+  @keyframes co-agent-working { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .personal-agent .personal-agent-look { transform: none; transition: none; }
+}

@@ -15,7 +15,16 @@
 }
 .office-desk .office-thread.fresh { align-items: center; justify-content: safe center; overflow: auto; }
 .office-start { width: min(752px, calc(100% - 44px)); margin: clamp(16px, 5vh, 54px) auto; }
-.office-inbox-mark { display: block; color: var(--hair-2); margin: 0 auto 15px; }
+.office-persona-hero {
+  display: grid; justify-items: center; color: var(--dim); margin: 0 auto 16px; padding: 2px 12px 5px;
+  background: transparent; border: 0; border-radius: 12px; font-size: 13px; font-weight: 540;
+}
+.office-persona-hero:hover, .office-persona-compact:hover { background: transparent; color: var(--text); }
+.office-persona-compact { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px 0 0; background: none; border: 0; text-align: left; min-width: 0; }
+.office-persona-compact > span { min-width: 0; display: grid; line-height: 1.3; }
+.office-persona-compact b { overflow: hidden; text-overflow: ellipsis; max-width: 205px; }
+.office-persona-compact small { color: var(--dim); font-size: 11px; }
+.office-thread-title { min-height: 58px; }
 .office-start h1 { font-size: clamp(28px, 4vw, 36px); font-weight: 620; line-height: 1.24; letter-spacing: -.045em; margin: 0 0 29px; text-align: center; }
 .office-compose { --compose-inset: 24px; width: 100%; max-width: 800px; margin: 0 auto; padding: 8px var(--compose-inset) max(20px, env(safe-area-inset-bottom)); flex: none; }
 .office-compose.hero-compose { padding: 0; }
@@ -142,7 +151,7 @@
   .office-recent-row time { grid-column: 3; }
   .office-recent-row small { display: none; }
   .office-start { width: calc(100% - 26px); margin-block: 24px; }
-  .office-inbox-mark { width: 125px; height: 74px; }
+  .office-persona-hero .personal-agent { width: 115px; height: 91px; }
   .office-start h1 { margin-bottom: 20px; }
   .office-thread-title, .office-messages { padding-inline: 10px; }
   .office-compose { --compose-inset: 10px; padding-bottom: 10px; }

@@ -8,8 +8,10 @@ import { Answer } from './Answer';
 import { Composer, type Attachment } from './Composer';
 import { Popover } from './Popover';
 import { Progress } from './Progress';
-import { ClaudeMark, InboxMark, ProjectMark } from './OfficeMarks';
-import { ChevronIcon, CloseIcon, FolderIcon, ListIcon, PlusIcon, RefreshIcon, ScreenIcon, SearchIcon, ShieldIcon, MessageIcon, StopIcon } from './Icons';
+import { ProjectMark } from './OfficeMarks';
+import { PersonalAgent } from './PersonalAgent';
+import { agentName, type AgentMood } from '../lib/persona';
+import { ChevronIcon, CloseIcon, FolderIcon, ListIcon, PlusIcon, RefreshIcon, ScreenIcon, SearchIcon, ShieldIcon, StopIcon } from './Icons';
 import './OfficeDesk.css';
 
 const withoutTurns: OfficeTurn[] = [];
@@ -20,12 +22,13 @@ const readableTime = (at: string) => {
   return d.toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' });
 };
 
-interface Props { hidden: boolean; overlay: boolean; onLibrary: () => void; onNew: () => void }
+interface Props { hidden: boolean; overlay: boolean; onLibrary: () => void; onNew: () => void; onPersona: () => void }
 interface StageFocus { project: string; task?: string; name: string; returnTo?: HTMLElement }
 
-export function OfficeDesk({ hidden, overlay, onLibrary, onNew }: Props) {
+export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona }: Props) {
   const turns = useStore(s => s.data.office ?? withoutTurns);
   const projects = useStore(s => s.data.projects);
+  const profile = useStore(s => s.settings.persona);
   const { submitOffice, resumeOffice, stopOffice, retrySave, saveError } = useStore();
   const [text, setText] = useState('');
   const [scope, setScope] = useState<string | null>();
@@ -47,6 +50,9 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew }: Props) {
   const movingStage = !!stage && !!current;
   const empty = !turns.length && !movingStage;
   const busy = turns.some(t => t.runs.some(r => r.state === 'running'));
+  const hasAttention = turns.some(t => t.runs.some(r => r.state === 'review' || r.state === 'interrupted' || r.state === 'error'));
+  const mood: AgentMood = busy ? 'working' : hasAttention ? 'attention' : 'rest';
+  const displayName = agentName(profile);
   const previous = lastOfficeScope(turns);
   const matched = useMemo(() => text.trim() ? officePlan(text, projects, scope, previous) : undefined, [projects, text, scope, previous]);
   const resolved = Array.from(new Set(matched?.items.map(i => i.project).filter(Boolean)));
@@ -172,7 +178,10 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew }: Props) {
     </section>}
     <section hidden={chatHidden} className={`chat office-thread${empty ? ' fresh' : ''}`} aria-label="메인 대화와 작업">
       {empty ? <div className="office-start">
-        <InboxMark />
+        <button type="button" className="office-persona-hero" onClick={onPersona} aria-label="내 에이전트 꾸미기" title="내 에이전트 꾸미기">
+          <PersonalAgent profile={profile} mood={mood} reactive />
+          <span>{displayName}</span>
+        </button>
         <h1>무엇을 맡길까요?</h1>
         {draft}
         {recent.length > 0 && <section className="office-recent" aria-label="최근 작업">
@@ -184,7 +193,12 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew }: Props) {
           </button>)}
         </section>}
       </div> : <>
-        <header className="office-thread-title"><MessageIcon /><b>메인 대화</b></header>
+        <header className="office-thread-title">
+          <button type="button" className="office-persona-compact" aria-label="내 에이전트 꾸미기" title="내 에이전트 꾸미기" onClick={onPersona}>
+            <PersonalAgent profile={profile} mood={mood} size="inline" reactive />
+            <span><b>{displayName}</b><small>{mood === 'working' ? '작업 중' : mood === 'attention' ? '확인할 일 있음' : '메인 대화'}</small></span>
+          </button>
+        </header>
         <div ref={scroll} className="office-scroll" onScroll={e => {
           const el = e.currentTarget;
           if (el.clientHeight) setUserFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 42);
@@ -192,7 +206,7 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew }: Props) {
           <div ref={content} className="office-messages" role="log" aria-label="대화 기록" aria-live="polite" aria-relevant="additions">
             {turns.map(turn => <article key={turn.id} className="office-turn">
               <div className="office-user"><TurnText turn={turn} /></div>
-              <div className="office-speaker"><ClaudeMark /><strong>Claude</strong><time dateTime={turn.at}>{hhmm(turn.at)}</time></div>
+              <div className="office-speaker"><strong>{displayName}</strong><time dateTime={turn.at}>{hhmm(turn.at)}</time></div>
               {turn.summary && <p className="office-summary">{turn.summary}</p>}
               <ul className="office-tasks">{turn.runs.map(r => <OfficeTask key={r.id} run={r}
                 picked={stage?.task === r.id} canPreview={canPreview(r)} onPreview={openStage}
