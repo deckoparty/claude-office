@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Project } from '../types';
 import { Popover } from './Popover';
-import { ProjectMark } from './OfficeMarks';
+import { ProjectMark } from './ProjectMark';
 import { SearchIcon } from './Icons';
 
 interface Props {
@@ -22,7 +22,7 @@ export function OfficeSearch({ anchor, projects, open, close }: Props) {
           if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229 || !term || !matches[0]) return;
           e.preventDefault(); open(matches[0].id);
         }} /></label>
-      {matches.map(p => <button type="button" key={p.id} onClick={() => open(p.id)}><ProjectMark name={p.name} />{p.name}</button>)}
+      {matches.map(p => <button type="button" key={p.id} onClick={() => open(p.id)}><ProjectMark space={p} />{p.name}</button>)}
       {!matches.length && <p>{term ? '일치하는 스페이스가 없어요.' : '아직 등록한 스페이스가 없어요.'}</p>}
     </div>
   </Popover>;

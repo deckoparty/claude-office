@@ -1,4 +1,5 @@
 import type { UsageByEngine } from './lib/usage';
+import type { SpaceIdentity } from './lib/spaceIdentity';
 import type { OfficeTurn } from "./lib/officeRuns";
 
 /** 기획 → 설계 → 개발 → 테스트 → 유지보수 */
@@ -61,6 +62,8 @@ export interface Project {
   sectionId: string;
   /** 세션 제목 */
   name: string;
+  /** Saved at creation; display names can be edited without changing it. */
+  identity?: SpaceIdentity;
   /** 처음 적은 프롬프트 */
   goal: string;
   /** 상대 경로면 데이터 폴더 안, 절대 경로면 연결한 기존 폴더 */

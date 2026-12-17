@@ -17,14 +17,6 @@ export function InboxMark() {
   </svg>;
 }
 
-export function ProjectMark({ name }: { name: string }) {
-  return <svg className="office-project-mark" width="21" height="21" viewBox="0 0 24 24" data-brand={name} aria-hidden="true">
-    {name === '트윌룸' ? <path fill="currentColor" d="M1 4h6l4 11-3.5 6Zm8 0h5.7l3.6 10.5-3.1 6.5Zm7.9 0H23l-3.2 7.5Z" />
-      : name === '덱코' ? <path fill="currentColor" d="M4 3h7.5a9 9 0 0 1 0 18H4v-6h7.5a3 3 0 0 0 0-6H4Zm0 8h5v2H4Z" />
-      : name === '덱코랜드' ? <path fill="currentColor" fillRule="evenodd" d="M3 8C5 5 8 4 12 4s7 1 9 4l1 6c1 4-1 6-4 6H6c-3 0-5-2-4-6Zm6.5 4a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0Zm8 0a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0ZM4 8l-2-5 7 2m11 3 2-5-7 2" />
-      : <path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />}
-  </svg>;
-}
 export function ClaudeMark() {
   return <svg className="office-claude-mark" width="22" height="22" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
     {Array.from({ length: 12 }, (_, index) => <path key={index} transform={`rotate(${30 * index} 16 16)`} d="M14.7 16 13.9 2.6 15.2 1h2.3l.2 15Z" />)}

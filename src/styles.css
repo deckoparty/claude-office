@@ -78,8 +78,9 @@ button.danger { color: var(--err); }
 .popover .sidebar { width: min(260px, 78vw); background: transparent; padding: 0; border: 0; }
 .groups { overflow: auto; display: grid; gap: 3px; grid-template-columns: minmax(0,1fr); align-content: start; }
 .grouphead { display: flex; justify-content: space-between; align-items: center; padding: 0 4px 0 10px; color: var(--dim); font-size: 13px; font-weight: 600; min-height: 48px; }
-.proj { display: grid; grid-template-columns: minmax(0,1fr); gap: 2px; text-align: left; border: 0; background: transparent; padding: 8px 10px; color: var(--dim); white-space: normal; overflow-wrap: anywhere; }
-.proj small { display: flex; gap: 8px; align-items: baseline; font-size: 12px; color: var(--faint); }
+.proj { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 2px 8px; text-align: left; border: 0; background: transparent; padding: 8px 10px; color: var(--dim); white-space: normal; overflow-wrap: anywhere; }
+.proj > svg { grid-area: 1 / 1 / 3; }
+.proj small { grid-column: 2; display: flex; gap: 8px; align-items: baseline; font-size: 12px; color: var(--faint); }
 .proj-running { color: var(--accent-soft); }
 .proj:hover { background: var(--hair); }
 .proj[aria-current=true] { background: var(--user); color: var(--text); }
@@ -389,11 +390,11 @@ button { border-radius: 6px; }
 
 .titlebar { display: grid; grid-template-columns: minmax(max-content,1fr) minmax(0,2fr) minmax(max-content,1fr); align-items: center; height: 42px; padding: 0 8px; background: var(--side); border-bottom: 1px solid var(--hair); user-select: none; -webkit-user-select: none; }
 .tb-left, .tb-title, .tb-right { display: flex; align-items: center; gap: 4px; height: 100%; }
-.tb-brand { font-size: 14px; font-weight: 650; letter-spacing: -.025em; padding: 0 10px 0 4px; }
 .tb-title { justify-content: center; font-size: 13px; gap: 8px; min-width: 0; }
 .tb-section { color: var(--faint); max-width: 30%; }
 .tb-section::after { content: '/'; margin: 0 6px 0 12px; }
 .tb-title .editable, .tb-title .inlineedit { font-size: 14px; letter-spacing: -.01em; font-weight: 600; margin: 0; }
+.tb-title > .office-project-mark { pointer-events: none; }
 .tb-title .editable, .tb-section { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; min-width: 0; }
 .tb-right { justify-content: flex-end; }
 .titlebar:has(.wincontrols) { padding-right: 0; }
@@ -428,7 +429,6 @@ button { border-radius: 6px; }
   .sections { padding: 4px 24px 28px; gap: 12px; }
 }
 @media (width < 760px) {
-  .tb-left:has(> button[aria-label='처음 화면으로']) .tb-brand { display: none; }
   .titlebar { height: 46px; padding-inline: 5px; }
   .titlebar:has(.tb-left button) { grid-template-columns: auto minmax(0,1fr) auto; }
   .tb-left, .tb-title { gap: 2px; }

@@ -8,6 +8,7 @@ import { limitsFor, loadSettings, saveSettings, type Settings } from './lib/sett
 import { ENGINES, type EngineId } from './lib/providers';
 import { createOffice } from './lib/officeController';
 import { canReadOffice } from './lib/officeRuns';
+import { newSpaceIdentity, readSpaceIdentity, spaceIdentityFor, spaceIdentityKey } from './lib/spaceIdentity';
 
 export const uid = (p: string) => `${p}_${crypto.randomUUID()}`;
 const now = () => new Date().toISOString();
@@ -96,14 +97,22 @@ export function migrate(raw: unknown): OfficeData | null {
   if (d.office !== undefined && !canReadOffice(d.office)) return null;
   const base = emptyData();
   const sections = d.version === 3 && d.sections?.length ? d.sections : [{ id: uid('sec'), name: '기본' }];
-  const projects: Project[] = (d.projects ?? []).map((p) => ({
-    ...p,
-    sectionId: sections.some((x) => x.id === p.sectionId) ? p.sectionId : sections[0].id,
-    phase: p.phase ?? 'plan',
-    imported: p.imported ?? false,
-    suggestions: p.suggestions ?? [],
-    staff: { ...emptyStaff(), ...Object.fromEntries(Object.entries(p.staff ?? {}).map(([k, v]) => [k, { ...(v as StaffState), status: 'idle' as const }])) },
+  const used = new Set(d.projects.flatMap(p => {
+    const existing = readSpaceIdentity(p.identity);
+    return existing ? [spaceIdentityKey(existing)] : [];
   }));
+  const projects: Project[] = d.projects.map((p) => {
+    const identity = typeof p.name === 'string' ? readSpaceIdentity(p.identity) ?? newSpaceIdentity(p.id, p.name, used) : undefined;
+    if (identity) used.add(spaceIdentityKey(identity));
+    return {
+      ...p, identity,
+      sectionId: sections.some((x) => x.id === p.sectionId) ? p.sectionId : sections[0].id,
+      phase: p.phase ?? 'plan',
+      imported: p.imported ?? false,
+      suggestions: p.suggestions ?? [],
+      staff: { ...emptyStaff(), ...Object.fromEntries(Object.entries(p.staff ?? {}).map(([k, v]) => [k, { ...(v as StaffState), status: 'idle' as const }])) },
+    };
+  });
   return { ...base, version: 3, sections, projects, today: (d.today ?? []).filter((id) => projects.some((p) => p.id === id)), usage: d.usage ?? base.usage, ...(d.usageByEngine === undefined ? {} : { usageByEngine: readUsageSeries(d.usageByEngine) }), ...(d.usageReceipts === undefined ? {} : { usageReceipts: readUsageReceipts(d.usageReceipts) }), ...(d.office === undefined ? {} : { office: d.office }) };
 }
 
@@ -341,8 +350,9 @@ export const useStore = create<Store>((set, get) => {
           : '새 세션 폴더를 만들 수 없어요. 저장 공간과 접근 권한을 확인해 주세요.');
       }
       checkSection(); // 기다리는 동안 지워진 섹션에 새 세션을 저장하지 않는다.
+      const used = new Set(get().data.projects.map(p => spaceIdentityKey(spaceIdentityFor(p))));
       const project: Project = {
-        id, sectionId, name, goal, imported: !!linked, phase: 'plan', suggestions: [], staff: emptyStaff(), dir,
+        id, sectionId, name, identity: newSpaceIdentity(id, name, used), goal, imported: !!linked, phase: 'plan', suggestions: [], staff: emptyStaff(), dir,
         sessionId: '', messages: [], activity: [], createdAt: now(), updatedAt: now(),
       };
       commit((d) => {

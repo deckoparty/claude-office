@@ -1,4 +1,5 @@
 import type { Project } from '../types';
+import type { SpaceIdentity } from './spaceIdentity';
 import { allowsDirect, type Provider } from './providers';
 
 export type OfficeState = 'queued' | 'running' | 'done' | 'error' | 'stopped' | 'interrupted' | 'review';
@@ -6,6 +7,8 @@ export interface OfficeRun {
   id: string;
   project: string | null; // A real stored space ID, or no space.
   title: string;
+  /** A reply keeps the Space stamp even if its source record is removed. */
+  identity?: SpaceIdentity;
   request: string;
   provider: Provider | null; // Review-only turns can exist without an engine.
   state: OfficeState;

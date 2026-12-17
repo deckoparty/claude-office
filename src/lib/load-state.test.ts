@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OfficeData } from '../types';
 import * as bridge from './bridge';
+import { newSpaceIdentity } from './spaceIdentity';
 
 const KEY = 'claude-office/state-v2';
 const storage = new Map<string, string>();
@@ -25,7 +26,7 @@ beforeEach(() => {
   setItem.mockClear();
   useStore.setState({
     data: { ...saved, sections: [{ id: 'initial', name: '기본' }], projects: [], today: [] },
-    ready: false, loadError: false,
+    ready: false, loadError: false, view: 'home', activeId: null,
   });
 });
 afterEach(async () => {
@@ -87,6 +88,39 @@ describe('boot recovery without overwriting the session file', () => {
     expect(get().data.projects[0]).toMatchObject({ id: p.id, messages: p.messages, sessionId: p.sessionId });
     await vi.advanceTimersByTimeAsync(300);
     expect(storage.get(KEY)).toBe(raw);
+  });
+
+  it('creates and saves the space stamp before a project is ever selected, then never redraws on rename', async () => {
+    storage.set(KEY, JSON.stringify(saved));
+    await get().init();
+    const run = vi.spyOn(bridge, 'runChat');
+    try {
+      const created = await get().createSession({ sectionId: 's', title: '새 지도', prompt: '', background: true });
+      expect(get().view).not.toBe('work');
+      expect(created.identity).toMatchObject({ version: 1, motif: 'pin' });
+      await vi.advanceTimersByTimeAsync(300);
+      expect(JSON.parse(storage.get(KEY)!).projects.find((p: { id: string }) => p.id === created.id).identity).toEqual(created.identity);
+      get().openSession(created.id);
+      get().renameSession(created.id, '개발로 이름 바꿈');
+      await vi.advanceTimersByTimeAsync(300);
+      useStore.setState({ ready: false, activeId: null });
+      await get().init();
+      expect(get().data.projects.find(p => p.id === created.id)).toMatchObject({ name: '개발로 이름 바꿈', identity: created.identity });
+      expect(run).not.toHaveBeenCalled();
+    } finally { run.mockRestore(); }
+  });
+
+  it('supplies a legacy stamp without saving over read-only data and keeps it on the first edit', async () => {
+    const raw = JSON.stringify(saved);
+    storage.set(KEY, raw);
+    await get().init();
+    const [project] = get().data.projects;
+    expect(project.identity).toEqual(newSpaceIdentity(project.id, project.name));
+    await vi.advanceTimersByTimeAsync(300);
+    expect(storage.get(KEY)).toBe(raw);
+    get().renameSession(project.id, '물류 API');
+    await vi.advanceTimersByTimeAsync(300);
+    expect(JSON.parse(storage.get(KEY)!).projects[0].identity).toEqual(project.identity);
   });
 
   it('writes defaults only when the key is actually absent', async () => {

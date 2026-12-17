@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { inTauri } from '../lib/bridge';
 import { BackIcon, GearIcon, IconButton } from './Icons';
 import { UsageControl } from './UsageBar';
-import { APP_NAME } from '../lib/brand';
 
 type WinAction = 'min' | 'max' | 'close';
 
@@ -34,7 +33,6 @@ export function TitleBar({ title, navigation, onBack, onSettings, onUsageOverlay
     <header className="titlebar" data-tauri-drag-region>
       <div className="tb-left" data-tauri-drag-region>
         {onBack && <IconButton label="처음 화면으로" onClick={onBack}><BackIcon /></IconButton>}
-        <b className="tb-brand" data-tauri-drag-region>{APP_NAME}</b>
         {navigation}
       </div>
       <div className="tb-title" data-tauri-drag-region>{title}</div>

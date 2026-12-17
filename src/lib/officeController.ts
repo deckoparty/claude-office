@@ -5,6 +5,7 @@ import { limitsFor } from './settings';
 import { allowsOffice, providerName, type Provider } from './providers';
 import type { Settings } from './settings';
 import type { RunUsage } from './usage';
+import { spaceIdentityFor } from './spaceIdentity';
 
 type Snapshot = { data: OfficeData; ready: boolean; running: string[]; settings: Settings; installed: (provider: Provider) => boolean };
 interface IO {
@@ -190,6 +191,7 @@ export function createOffice(io: IO) {
           const files = [];
           if (target) for (const file of attachments) files.push({ name: file.name, path: await saveAttachment(target.dir, file) });
           runs.push({ id: io.issue('task'), project: target?.id ?? null, title: target?.name ?? '', request: item.request,
+            ...(target ? { identity: spaceIdentityFor(target) } : {}),
             at: time(), provider, state: item.review ? 'review' : 'queued', reviewOnly: item.review,
             files: files.length ? files : undefined });
         }

@@ -50,16 +50,17 @@
 .desk-list li[data-picked] { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .desk-list .desk-session {
   flex: 1; min-width: 0; border: 0; border-radius: 0; background: transparent; padding: 11px 5px 11px 0;
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px 12px; text-align: left;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 3px 10px; text-align: left;
   white-space: normal; overflow-wrap: anywhere;
 }
-.desk-title { font-size: 15px; font-weight: 580; line-height: 1.35; }
+.desk-session > .office-project-mark { grid-area: 1 / 1 / 3; }
+.desk-title { grid-column: 2; font-size: 15px; font-weight: 580; line-height: 1.35; }
 .desk-session:hover .desk-title { text-decoration: underline; text-underline-offset: 3px; }
-.desk-detail { font-size: 12px; color: var(--dim); display: flex; flex-wrap: wrap; gap: 8px; }
+.desk-detail { grid-column: 2; font-size: 12px; color: var(--dim); display: flex; flex-wrap: wrap; gap: 8px; }
 .desk-detail [data-state] { font-weight: 600; color: var(--err); }
 .desk-detail [data-state=live] { color: var(--ok); }
 .desk-detail [data-state]::before { content: ''; display: inline-block; background: currentColor; width: 6px; height: 6px; border-radius: 50%; margin-right: 5px; vertical-align: 2px; }
-.desk-session time { grid-area: 1/2/3; color: var(--faint); font-weight: 450; font-size: 12px; font-variant-numeric: tabular-nums; }
+.desk-session time { grid-area: 1/3/3; color: var(--faint); font-weight: 450; font-size: 12px; font-variant-numeric: tabular-nums; }
 .desk-menu { min-width: 148px; display: grid; gap: 2px; }
 .desk-menu div { padding: 6px 0; border-block: 1px solid var(--hair); }
 .desk-menu small { padding: 4px 10px; color: var(--faint); }
@@ -83,8 +84,8 @@
   .desk-name input, .desk-filter input { font-size: 16px; }
   .desk-menu button { min-height: 40px; }
   .desk-list .iconbtn, .desk-group .iconbtn { width: 36px; height: 40px; }
-  .desk-session time { grid-area: 2/2; }
-  .desk-title { grid-column: 1 / -1; }
+  .desk-session time { grid-area: 2/3; }
+  .desk-title { grid-column: 2 / -1; }
   .desk-selection { margin-top: 4px; }
 }
 @media (width < 560px) {

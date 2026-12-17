@@ -9,7 +9,8 @@ import { Answer } from './Answer';
 import { Composer, type Attachment } from './Composer';
 import { Popover } from './Popover';
 import { Progress } from './Progress';
-import { ProjectMark } from './OfficeMarks';
+import { ProjectMark } from './ProjectMark';
+import { readSpaceIdentity, type SpaceIdentitySource } from '../lib/spaceIdentity';
 import { PersonalAgent } from './PersonalAgent';
 import { pulseColors } from '../lib/pulseColor';
 import { agentName, type AgentMood } from '../lib/persona';
@@ -30,6 +31,7 @@ interface StageFocus { project: string; task?: string; name: string; returnTo?: 
 export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEngines }: Props) {
   const turns = useStore(s => s.data.office ?? withoutTurns);
   const projects = useStore(s => s.data.projects);
+  const byId = useMemo(() => new Map(projects.map(space => [space.id, space])), [projects]);
   const profile = useStore(s => s.settings.persona);
   const engine = useStore(s => s.settings.officeProvider);
   const installed = useStore(s => engine ? s.agents[engine]?.office_installed : undefined);
@@ -61,7 +63,8 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
   const previous = lastOfficeScope(turns);
   const matched = useMemo(() => text.trim() ? officePlan(text, projects, scope, previous) : undefined, [projects, text, scope, previous]);
   const resolved = Array.from(new Set(matched?.items.map(i => i.project).filter(Boolean)));
-  const chosen = scope === GENERAL_SCOPE ? '일반 대화' : scope === null ? '새 스페이스' : projects.find(p => p.id === scope)?.name;
+  const chosenSpace = scope == null ? undefined : byId.get(scope);
+  const chosen = scope === GENERAL_SCOPE ? '일반 대화' : scope === null ? '새 스페이스' : chosenSpace?.name;
   const recent = [...projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 3);
   const narrow = useRef(false);
   const [small, setSmall] = useState(() => matchMedia('(max-width: 855px)').matches);
@@ -166,13 +169,13 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
       active={false} sending={sending} pendingWork={busy} pulseTone={pulseColors(profile)} attachments={files} onFiles={add} onRemove={id => setFiles(prev => prev.filter(f => f.id !== id))}
       onSend={() => void submit()} onStop={() => {}} placeholder={empty ? '무엇이든 물어보세요. 일을 맡길 땐 스페이스를 골라 주세요.' : '이어서 말하거나 새 일을 맡겨 보세요'}
       scopeControl={<button type="button" className="office-scope" aria-label={chosen ? `대화 대상: ${chosen}` : '스페이스 선택'}
-        aria-expanded={!!scopeMenu} disabled={sending} onClick={e => { setScopeFilter(''); setScopeMenu(scopeMenu ? null : e.currentTarget); }}>
-        <span>@</span>{chosen || '스페이스'}<ChevronIcon />
+        title={chosen || undefined} aria-expanded={!!scopeMenu} disabled={sending} onClick={e => { setScopeFilter(''); setScopeMenu(scopeMenu ? null : e.currentTarget); }}>
+        {chosenSpace ? <ProjectMark space={chosenSpace} size={17} /> : <span className="office-scope-at" aria-hidden="true">@</span>}<span className="office-scope-label">{chosen || '스페이스'}</span><ChevronIcon />
       </button>} />
     {!!resolved.length && !chosen && <div className="office-resolved" aria-label="감지된 스페이스">
       {resolved.map(id => {
-        const name = projects.find(p => p.id === id)?.name ?? '';
-        return <span key={id}><ProjectMark name={name} />{name}</span>;
+        const target = id ? byId.get(id) : undefined;
+        return target && <span key={id}><ProjectMark space={target} size={17} />{target.name}</span>;
       })}
     </div>}
   </div>;
@@ -180,7 +183,7 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
   const statusLabel = mood === 'working' ? '작업 중' : mood === 'attention' ? '확인할 일 있음' : '';
   return <main hidden={hidden} className={'office-desk' + (movingStage ? ' with-stage' : '') + (chatHidden ? ' stage-full' : '')} aria-label="메인 대화">
     {movingStage && current && <section className="office-preview" aria-label={`${current.name} 작업 화면`}>
-      <header className="office-preview-title"><ProjectMark name={current.name} /><b>{current.name}</b>
+      <header className="office-preview-title"><ProjectMark space={current} /><b>{current.name}</b>
         {!small && <button type="button" className="iconbtn" onClick={() => setExpanded(v => !v)} aria-label={expanded ? '대화 함께 보기' : '작업 화면 크게 보기'} aria-pressed={expanded}><ScreenIcon /></button>}
         <button ref={stageClose} type="button" className="iconbtn" aria-label="작업 화면 닫기" title="작업 화면 닫기" onClick={closeStage}><CloseIcon /></button>
       </header>
@@ -200,7 +203,7 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
         {recent.length > 0 && <section className="office-recent" aria-label="최근 스페이스">
           <header><b>최근 스페이스</b><button type="button" onClick={onLibrary}>전체 기록 <ChevronIcon /></button></header>
           {recent.map(p => <button type="button" className="office-recent-row" key={p.id} onClick={() => useStore.getState().openSession(p.id)}>
-            <ProjectMark name={p.name} /><span>{p.name}</span>
+            <ProjectMark space={p} /><span>{p.name}</span>
             {(p.messages.findLast(m => m.role === 'user')?.text || p.activity.at(-1)?.label) && <small>{(p.messages.findLast(m => m.role === 'user')?.text || p.activity.at(-1)?.label || '').replace(/^요청: /, '')}</small>}
             <time dateTime={p.updatedAt}>{readableTime(p.updatedAt)}</time><ChevronIcon />
           </button>)}
@@ -212,9 +215,9 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
         }}>
           <div ref={content} className="office-messages" role="log" aria-label="대화 기록" aria-live="polite" aria-relevant="additions">
             {turns.map(turn => <article key={turn.id} className="office-turn">
-              <div className="office-user" title={hhmm(turn.at)}><TurnText turn={turn} /></div>
+              <div className="office-user" title={hhmm(turn.at)}><TurnText turn={turn} spaces={byId} /></div>
               {turn.summary && <p className="office-summary">{turn.summary}</p>}
-              <ul className="office-tasks">{turn.runs.map(r => <OfficeTask key={r.id} run={r}
+              <ul className="office-tasks">{turn.runs.map(r => <OfficeTask key={r.id} run={r} space={identityOf(r, byId)}
                 picked={stage?.task === r.id} canPreview={canPreview(r)} onPreview={openStage}
                 onStop={stopOffice} onResume={resumeOffice} onPrepare={prepareReview} latest={turn.id === turns.at(-1)?.id} />)}</ul>
             </article>)}
@@ -236,7 +239,7 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
           <button onClick={() => pick(GENERAL_SCOPE)} aria-current={scope === GENERAL_SCOPE}>일반 대화</button>
         </>}
         {projects.filter(p => p.name.toLocaleLowerCase().includes(scopeFilter.trim().toLocaleLowerCase())).map(p =>
-          <button type="button" key={p.id} aria-current={scope === p.id} onClick={() => pick(p.id)}><ProjectMark name={p.name} />{p.name}</button>)}
+          <button type="button" key={p.id} aria-current={scope === p.id} onClick={() => pick(p.id)}><ProjectMark space={p} />{p.name}</button>)}
         {!scopeFilter && <><button type="button" onClick={() => pick(null)} aria-current={scope === null}><PlusIcon />새 스페이스 만들기</button>
           <button type="button" onClick={() => { setScopeMenu(null); onNew(); }}><FolderIcon />기존 폴더 연결</button></>}
         {!!scopeFilter && !projects.some(p => p.name.toLocaleLowerCase().includes(scopeFilter.trim().toLocaleLowerCase())) && <p>이 이름의 스페이스가 없어요.</p>}
@@ -245,27 +248,40 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
   </main>;
 }
 
-function TurnText({ turn }: { turn: OfficeTurn }) {
-  const titles = [...new Set(turn.runs.filter(r => r.project !== null).map(r => r.title))].sort((a, b) => b.length - a.length);
-  const matches = titles.filter(n => n.length > 0);
+function identityOf(run: OfficeRun, spaces: ReadonlyMap<string, Project>): SpaceIdentitySource | undefined {
+  if (run.project === null) return undefined;
+  return { id: run.project, name: run.title, identity: readSpaceIdentity(run.identity) ?? spaces.get(run.project)?.identity };
+}
+
+function TurnText({ turn, spaces }: { turn: OfficeTurn; spaces: ReadonlyMap<string, Project> }) {
+  const targets = new Map<string, SpaceIdentitySource | null>();
+  for (const run of turn.runs) {
+    const space = identityOf(run, spaces);
+    if (!space?.name) continue;
+    if (targets.has(space.name) && targets.get(space.name)?.id !== space.id) targets.set(space.name, null);
+    else targets.set(space.name, space);
+  }
+  const matches = [...targets.entries()].filter(([, space]) => space !== null).map(([name]) => name)
+    .sort((a, b) => b.length - a.length);
   if (!matches.length) return turn.text;
   const rx = new RegExp('(@?(?:' + matches.map(n => n.replace(/[|\\{}()[\]^$+*?.-]/g, '\\$&')).join('|') + '))', 'gu');
   return turn.text.split(rx).map((part, i) => {
     const name = part.replace(/^@/, '');
-    return matches.includes(name)
-      ? <span className="office-mention" key={i}><ProjectMark name={name} />{name}</span>
+    const space = targets.get(name);
+    return space
+      ? <span className="office-mention" key={i}><ProjectMark space={space} size={15} /><span>{name}</span></span>
       : part;
   });
 }
 
 interface TaskProps {
-  run: OfficeRun; canPreview: boolean; picked: boolean; latest: boolean;
+  run: OfficeRun; space?: SpaceIdentitySource; canPreview: boolean; picked: boolean; latest: boolean;
   onPreview: (r: OfficeRun, source: HTMLElement) => void;
   onStop: (id: string) => void;
   onResume: (id: string) => Promise<void>;
   onPrepare: (r: OfficeRun) => void;
 }
-function OfficeTask({ run, picked, canPreview, onPreview, onStop, onResume, onPrepare, latest }: TaskProps) {
+function OfficeTask({ run, space, picked, canPreview, onPreview, onStop, onResume, onPrepare, latest }: TaskProps) {
   const [detail, setDetail] = useState<boolean | undefined>();
   const details = detail ?? (latest && (run.state === 'review' || run.state === 'error' || run.state === 'interrupted'));
   const scoped = run.project !== null;
@@ -275,8 +291,8 @@ function OfficeTask({ run, picked, canPreview, onPreview, onStop, onResume, onPr
   const detailsAvailable = scoped || run.state !== 'done' || !run.answer;
   return <li className="office-task" data-state={run.state} data-scope={scoped ? 'space' : 'general'}>
     {detailsAvailable && <div className="office-task-row" data-picked={picked || undefined}>
-      {scoped && <span className="office-space-tag" aria-label={`스페이스: ${run.title}`} title={run.title}>
-        <ProjectMark name={run.title} /><b>{run.title}</b>
+      {space && <span className="office-space-tag" aria-label={`스페이스: ${run.title}`} title={run.title}>
+        <ProjectMark space={space} size={16} /><b>{run.title}</b>
       </span>}
       <span className="office-task-state">{run.state === 'running' && <i />}{state}</span>
       <button type="button" className="iconbtn office-task-info"

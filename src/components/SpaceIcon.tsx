@@ -8,12 +8,6 @@ function useCurrentIcon() {
   const color = useStore(s => s.settings.persona.color);
   return useMemo(() => ({ shape, color }), [shape, color]);
 }
-export function SpaceIcon({ size = 22 }: { size?: number }) {
-  const profile = useCurrentIcon();
-  return <img src={iconUrl(profile)} width={size} height={size} alt="" draggable={false}
-    data-space-icon={profile.shape + ':' + profile.color} />;
-}
-
 export function SpaceBrandRuntime() {
   const profile = useCurrentIcon();
   useEffect(() => {

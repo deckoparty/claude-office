@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { useStore } from '../store';
 import { CloseIcon, FolderIcon, IconButton, PlusIcon, TrashIcon } from './Icons';
 import { SessionForm } from './NewSession';
+import { ProjectMark } from './ProjectMark';
 import { Popover } from './Popover';
 import { Select } from './Select';
 import type { Ask } from './Confirm';
@@ -165,7 +166,7 @@ export function Home({ onNew, onAsk }: { onNew: (sectionId: string) => void; onA
                     onChange={() => setPicked(chooseScope(ids, [p]))} /><span aria-hidden="true"><SettingTick /></span></label>
                   {editing === p.id ? <NameField name={p.name} submit={v => { renameSession(p.id, v); edit(null); }} cancel={() => edit(null)} /> : <>
                     <button className="desk-session" onClick={() => startWork([p.id, ...ids.filter(id => id !== p.id)])}>
-                      <span className="desk-title">{p.name}</span>
+                      <ProjectMark space={p} size={29} /><span className="desk-title">{p.name}</span>
                       <span className="desk-detail">
                         {state && <span data-state={active && !pending ? 'live' : 'attention'}>{state}</span>}
                         {data.sections.find(s => s.id === p.sectionId)?.name}

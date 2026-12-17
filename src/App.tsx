@@ -7,6 +7,7 @@ import { Home } from './components/Home';
 import { OfficeDesk } from './components/OfficeDesk';
 import { OfficeSearch } from './components/OfficeSearch';
 import { SpaceBrandRuntime } from './components/SpaceIcon';
+import { ProjectMark } from './components/ProjectMark';
 import { APP_NAME } from './lib/brand';
 import { Settings, type ColorMode, type SettingsTab } from './components/Settings';
 import { NewSessionDialog } from './components/NewSession';
@@ -199,7 +200,7 @@ export default function App() {
       <div className="groups">
         {today.map((p) => (
           <button key={p.id} className="proj" aria-current={p.id === project.id} onClick={() => { sessions?.focus(); setSessions(null); openSession(p.id); }}>
-            <span>{p.name}</span>
+            <ProjectMark space={p} size={21} /><span>{p.name}</span>
             <small>{sectionName(p.sectionId)}{running.includes(p.id) && <span className="proj-running">작업 중</span>}</small>
           </button>
         ))}
@@ -234,6 +235,7 @@ export default function App() {
           </>}
           title={inWork && <>
             <span className="tb-section">{sectionName(project.sectionId)}</span>
+            <ProjectMark space={project} size={19} />
             <EditableText key={project.id} as="h1" value={project.name} onSave={(v) => renameSession(project.id, v)} />
             <button type="button" className="iconbtn" title="스페이스 관리" aria-label="스페이스 관리" aria-expanded={!!menu}
               onClick={e => { setSessions(null); setMenu(menu ? null : e.currentTarget); }}>
