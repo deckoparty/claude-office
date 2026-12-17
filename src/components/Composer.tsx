@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { ClipIcon, CloseIcon } from './Icons';
 import './Composer.css';
 
@@ -24,6 +24,23 @@ interface ComposerProps {
   onStop: () => void;
 }
 
+// Nested rounded arcs are centered on the same point as they travel. Their
+// width and opacity build toward the middle, fading both ends along the path
+// (including around corners), without a bright edge over the entire field.
+const EDGE_STROKES = [
+  [27, .62, .10], [25, .71, .10], [22, .79, .13], [19, .89, .16],
+  [16, 1, .20], [13, 1.11, .25], [10, 1.23, .28], [6.5, 1.33, .32],
+] as const;
+
+function ReplyPulse() {
+  return <svg className="composer-edge" aria-hidden="true" fill="none" focusable="false">
+    {EDGE_STROKES.map(([length, width, alpha]) => (
+      <rect key={length} width="100%" height="100%" pathLength="100" strokeWidth={width} strokeOpacity={alpha}
+        strokeDasharray={`${length} ${100 - length}`} style={{ '--edge-phase': -19 + length / 2 } as CSSProperties} />
+    ))}
+  </svg>;
+}
+
 // A thumbnail exists only while its file is in this draft.
 function Thumbnail({ file }: { file: File }) {
   const [url, setUrl] = useState<string>();
@@ -42,14 +59,11 @@ export function Composer({
   const ownField = useRef<HTMLTextAreaElement>(null);
   const field = fieldRef ?? ownField;
   const busy = active || sending;
+  const awaiting = active || !!pendingWork;
   const canSend = !busy && (!!value.trim() || !!attachments.length);
   return (
-    <div className="composer" data-running={busy || pendingWork || undefined}>
-      {(busy || pendingWork) && (
-        <svg className="composer-edge" aria-hidden="true" fill="none">
-          <rect width="100%" height="100%" pathLength="100" />
-        </svg>
-      )}
+    <div className="composer" data-running={awaiting || undefined}>
+      {awaiting && <ReplyPulse />}
       {attachments.length > 0 && (
         <div className="pending">
           {attachments.map(({ id, file }) => (

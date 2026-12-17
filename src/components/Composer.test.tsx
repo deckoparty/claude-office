@@ -30,6 +30,16 @@ describe('대화 입력창', () => {
     expect(html).toContain('첨부 중');
   });
 
+  it('답변을 기다릴 때만 끝이 부드러운 윤곽 펄스를 표시한다', () => {
+    expect(render({ sending: true })).not.toContain('composer-edge');
+    expect(render()).not.toContain('composer-edge');
+    const active = render({ active: true });
+    const main = render({ pendingWork: true });
+    expect(active.match(/stroke-opacity=/g)).toHaveLength(8);
+    expect(main).toContain('class="composer-edge" aria-hidden="true"');
+    expect(main).toContain('aria-label="보내기"');
+  });
+
   it('작업 중에는 중지만 표시하고 다음 요청을 작성할 수 있다', () => {
     const html = render({ active: true, value: '다음 요청' });
     expect(html).toContain('aria-label="중지"');

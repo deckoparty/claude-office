@@ -21,7 +21,7 @@
   background: color-mix(in srgb, var(--accent) 8%, var(--raise));
 }
 
-/* Two fine travelling strokes follow the bounds of the draft even as it grows. */
+/* Keep the pulse on the outline even as the draft grows. */
 .composer-edge {
   position: absolute;
   inset: -.5px;
@@ -33,12 +33,11 @@
 .composer-edge rect {
   rx: var(--edge-radius);
   stroke: var(--accent-soft);
-  stroke-width: 1.5;
   stroke-linecap: round;
-  stroke-dasharray: 12 38;
-  animation: composer-track 4.2s linear infinite;
+  stroke-dashoffset: var(--edge-phase);
+  animation: composer-track 5.6s linear infinite;
 }
-@keyframes composer-track { to { stroke-dashoffset: -100; } }
+@keyframes composer-track { to { stroke-dashoffset: calc(var(--edge-phase) - 100); } }
 
 .chat .composer textarea {
   display: block;
@@ -98,7 +97,7 @@
   .composer-hint { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .composer-edge rect { animation: none; stroke-dasharray: none; }
+  .composer-edge rect { animation: none; }
   .composer-actions button:active:not(:disabled) { transform: none; }
 }
 @media (forced-colors: active) {
