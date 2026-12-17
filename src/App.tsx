@@ -11,10 +11,11 @@ import { APP_NAME } from './lib/brand';
 import { toruThemeStyle } from './lib/toruTheme';
 import { Settings, type ColorMode, type SettingsTab } from './components/Settings';
 import { NewSessionDialog } from './components/NewSession';
+import { NewDropAction } from './components/NewDropAction';
 import { Confirm, type Ask } from './components/Confirm';
 import { AskDialog } from './components/AskDialog';
 import { EditableText } from './components/EditableText';
-import { FolderIcon, IconButton, PlusIcon, SearchIcon, SpaceListIcon, TrashIcon } from './components/Icons';
+import { FolderIcon, SearchIcon, SpaceListIcon, TrashIcon } from './components/Icons';
 import { Popover } from './components/Popover';
 import { TitleBar } from './components/TitleBar';
 import { inTauri, openPath } from './lib/bridge';
@@ -222,7 +223,7 @@ export default function App() {
   const sessionList = inWork && (
     <aside className="sidebar" id="work-sessions" aria-label="오늘 작업">
       <div className="grouphead"><span>오늘 작업</span>
-        <IconButton label="새 방울" onClick={() => { setSessions(null); startNew(project.sectionId); }}><PlusIcon /></IconButton>
+        <NewDropAction iconOnly onClick={() => { setSessions(null); startNew(project.sectionId); }} />
       </div>
       <div className="groups">
         {today.map((p) => (
@@ -258,7 +259,7 @@ export default function App() {
                 </svg>
               </button>
               {sessions && <Popover anchor={sessions} focusWithin adaptive onClose={() => setSessions(null)}>{sessionList}</Popover>}
-              {!panelOpen && <IconButton label="새 방울" onClick={() => startNew(project.sectionId)}><PlusIcon /></IconButton>}
+              {!panelOpen && <NewDropAction iconOnly onClick={() => startNew(project.sectionId)} />}
             </>}
             {view !== 'library' && <button ref={searchButton} type="button" className="iconbtn" aria-label="방울 검색" title="방울 검색"
               aria-keyshortcuts="Meta+k Control+k" aria-expanded={!!projectSearch}

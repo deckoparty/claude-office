@@ -4,6 +4,7 @@ import { useStore } from '../store';
 import { ChevronIcon, CloseIcon, FolderIcon, IconButton, PlusIcon, SearchIcon, SpaceListIcon, TrashIcon } from './Icons';
 import { ProjectMark } from './ProjectMark';
 import { Popover } from './Popover';
+import { NewDropAction } from './NewDropAction';
 import type { Ask } from './Confirm';
 import type { Project, Section } from '../types';
 import './sessionHome.css';
@@ -29,10 +30,6 @@ function Stamp({ project }: { project: Project }) {
   const stamp = today ? date.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     : date.toLocaleDateString('ko-KR', { year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined, month: 'short', day: 'numeric' });
   return <time dateTime={project.updatedAt} title={date.toLocaleString('ko-KR')}>{stamp}</time>;
-}
-
-function CreateDrop({ onClick }: { onClick: () => void }) {
-  return <button type="button" className="primary desk-new" onClick={onClick}><PlusIcon />새 방울</button>;
 }
 
 function SelectMarks() {
@@ -163,16 +160,15 @@ export function Home({ hidden, headingRef, searchRef, onNew, onAsk }: Props) {
           {!!data.sections.length && <button className="desk-quiet" onClick={() => setManage(true)}>섹션 관리</button>}
         </header>
         <section className="desk-blank" aria-labelledby="space-empty-heading">
-          <span className="desk-empty-mark"><SpaceListIcon /></span>
           <h2 id="space-empty-heading">아직 방울이 없어요</h2>
           <p>작업별로 대화와 파일을 한곳에 모아두세요.</p>
-          <CreateDrop onClick={() => onNew(section)} />
+          <NewDropAction onClick={() => onNew(section)} />
         </section>
       </div> : <div className={manage ? 'home-board manage-only' : 'home-board'}>
         <header className="desk-head">
           <h1 ref={headingRef} tabIndex={-1} id="spaces-heading">{manage ? '섹션 관리' : '방울 목록'}</h1>
           {manage ? <button className="desk-quiet" onClick={() => { edit(null); setManage(false); }}>목록으로</button>
-            : <CreateDrop onClick={() => onNew(section)} />}
+            : <NewDropAction onClick={() => onNew(section)} />}
         </header>
         {!manage && <div className="desk-scope">
           <SectionFilter groups={groups} scope={scope} count={size} choose={select} />
@@ -250,7 +246,7 @@ export function Home({ hidden, headingRef, searchRef, onNew, onAsk }: Props) {
             </ul>
             {!current.length && <div className="desk-none">
               {query ? <><p>일치하는 방울이 없어요.</p><button onClick={() => setQuery('')}>검색 지우기</button></>
-                : <button onClick={() => onNew(scope)}><PlusIcon />이 섹션에 새 방울 만들기</button>}
+                : <NewDropAction onClick={() => onNew(scope)} label="이 섹션에 새 방울 만들기" />}
             </div>}
         </section>}
       </div>}

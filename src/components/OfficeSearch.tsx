@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import type { Project } from '../types';
 import { Popover } from './Popover';
+import { NewDropAction } from './NewDropAction';
 import { ProjectMark } from './ProjectMark';
-import { PlusIcon, SearchIcon } from './Icons';
+import { SearchIcon } from './Icons';
 
 interface Props {
   anchor: HTMLElement;
@@ -25,7 +26,7 @@ export function OfficeSearch({ anchor, projects, open, close, onNew }: Props) {
         }} /></label>
       {matches.map(p => <button type="button" key={p.id} onClick={() => open(p.id)}><ProjectMark space={p} />{p.name}</button>)}
       {!matches.length && <p role="status">{projects.length ? '일치하는 방울이 없어요.' : '아직 방울이 없어요.'}</p>}
-      {!projects.length && <button type="button" onClick={onNew}><PlusIcon />새 방울</button>}
+      {!projects.length && <NewDropAction onClick={onNew} />}
     </div>
   </Popover>;
 }

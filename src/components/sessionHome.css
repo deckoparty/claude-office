@@ -7,15 +7,6 @@
 }
 .desk-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
 .desk-head h1 { margin: 0; font-size: 31px; font-weight: 660; letter-spacing: -.045em; }
-.desk-new {
-  display: inline-flex; justify-content: center; align-items: center; gap: 7px; min-height: 44px; padding: 7px 17px 7px 13px;
-  border-radius: 15px; font-size: 14px; line-height: 1.3; letter-spacing: -.018em;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent-ink) 14%, transparent);
-  transition: transform 150ms ease-out, box-shadow 150ms ease-out;
-}
-.desk-new svg { flex: none; }
-.desk-new:hover { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent-ink) 18%, transparent), 0 5px 14px color-mix(in srgb, var(--accent) 14%, transparent); }
-.desk-new:active { transform: translateY(1px); box-shadow: none; }
 .desk-none button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
 .desk-head h1:focus { outline: none; }
 .desk-quiet {
@@ -26,16 +17,9 @@
 .desk-quiet:is(:hover, [aria-pressed=true]) { color: var(--text); background: var(--user); }
 .desk-blank {
   grid-column: 1 / -1; text-align: center; display: grid; justify-items: center;
-  padding: clamp(34px, 12dvh, 104px) 0 24px;
+  padding: clamp(39px, 16dvh, 138px) 0 24px;
 }
-.desk-empty-mark {
-  display: grid; place-items: center; width: 54px; height: 54px; border-radius: 15px;
-  color: var(--accent); background: var(--accent-wash);
-  border: none;
-}
-:root[data-theme=dark] .desk-empty-mark { color: var(--accent-soft); }
-.desk-empty-mark svg { width: 26px; height: 26px; }
-.desk-blank h2 { margin: 15px 0 4px; font-size: clamp(20px, 3vw, 24px); letter-spacing: -.04em; }
+.desk-blank h2 { margin: 0 0 5px; font-size: clamp(20px, 3vw, 24px); letter-spacing: -.04em; }
 .desk-blank p { margin: 0 0 20px; color: var(--dim); font-size: 14px; }
 .desk-scope { display: none; }
 .desk-groups, .desk-main { min-width: 0; }
@@ -140,7 +124,7 @@
   .desk-scope .desk-manage { flex: none; min-width: 44px; }
   .desk-groups .desk-name { min-width: 212px; }
   .desk-filter { height: 44px; }
-  .desk-tools .desk-quiet, .desk-blank .primary, .desk-head .primary { min-height: 44px; }
+  .desk-tools .desk-quiet { min-height: 44px; }
   .desk-name input, .desk-filter input { font-size: 16px; }
   .desk-menu button { min-height: 40px; }
   .desk-list .desk-more, .desk-group .desk-more { width: 44px; height: 44px; }
@@ -156,5 +140,4 @@
 @media (pointer: coarse) { .desk-menu button, .desk-selection > label, .desk-list li > label { min-height: 44px; } }
 @media (forced-colors: active) {
   .desk-choose[aria-pressed=true], .desk-scopes-menu button[aria-checked=true] { color: Highlight; }
-  .desk-new { border: 1px solid ButtonText; }
 }

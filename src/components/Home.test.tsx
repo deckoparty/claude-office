@@ -21,6 +21,10 @@ describe('작업실', () => {
     expect(home).toContain('방울 목록');
     expect(home).toContain('아직 방울이 없어요');
     expect(home).toContain('새 방울');
+    expect(home).toContain('new-drop-action');
+    expect(home).toContain('aria-haspopup="dialog"');
+    expect(home).toContain('new-drop-edge');
+    expect(home).not.toContain('class="primary desk-new"');
     expect(home).not.toContain('role="dialog"');
     expect(home).not.toContain('<textarea');
   });
