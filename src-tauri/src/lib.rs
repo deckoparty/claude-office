@@ -6,12 +6,32 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use tauri::ipc::Channel;
 use tauri::{Manager, State};
+mod run_receipts;
+use run_receipts::{office_id, Feed, Receipts};
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
 #[derive(Default)]
-struct Runs(Mutex<HashMap<String, Arc<Mutex<Child>>>>);
+struct Runs(Mutex<HashMap<String, ActiveProcess>>);
+struct ActiveProcess { root: PathBuf, child: Option<Arc<Mutex<Child>>>, cancelled: bool }
+
+impl Runs {
+    fn reserve(&self, id: &str, cwd: &Path) -> Result<(), String> {
+        let mut live = self.0.lock().map_err(|_| "실행 목록을 열 수 없어요.")?;
+        if live.contains_key(id) { return Err("이미 실행 중인 요청이에요.".into()); }
+        if live.values().any(|p| p.root.starts_with(cwd) || cwd.starts_with(&p.root)) {
+            return Err("이 폴더에서 다른 작업이 진행 중이에요. 끝난 뒤 다시 시도해 주세요.".into());
+        }
+        live.insert(id.to_owned(), ActiveProcess { root: cwd.to_path_buf(), child: None, cancelled: false });
+        Ok(())
+    }
+}
+
+struct Reservation<'a> { runs: &'a Runs, id: &'a str }
+impl Drop for Reservation<'_> {
+    fn drop(&mut self) { if let Ok(mut runs) = self.runs.0.lock() { runs.remove(self.id); } }
+}
 
 #[derive(Serialize)]
 struct ClaudeStatus {
@@ -43,10 +63,14 @@ fn agent_cmd(provider: &str) -> Result<Command, String> {
         "gemini" => if cfg!(windows) { "gemini.cmd" } else { "gemini" },
         other => return Err(format!("알 수 없는 모델: {other}")),
     };
-    let mut c = Command::new(name);
     #[cfg(windows)]
-    c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    Ok(c)
+    {
+        let mut c = Command::new(name);
+        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        Ok(c)
+    }
+    #[cfg(not(windows))]
+    Ok(Command::new(name))
 }
 
 /// 상대 경로만 허용한다 (`..` · 절대 경로 · 드라이브 접두어 거부).
@@ -93,7 +117,9 @@ fn load_state(app: tauri::AppHandle) -> Result<Option<String>, String> {
 fn save_state(app: tauri::AppHandle, json: String) -> Result<(), String> {
     let dir = data_dir(&app)?;
     let tmp = dir.join("office.json.tmp");
-    std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    let mut out = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+    out.write_all(json.as_bytes()).and_then(|_| out.sync_all()).map_err(|e| e.to_string())?;
+    drop(out);
     std::fs::rename(&tmp, dir.join("office.json")).map_err(|e| e.to_string()) // 쓰다 끊겨도 기존 파일이 남는다
 }
 
@@ -319,12 +345,41 @@ fn open_path(app: tauri::AppHandle, project: Option<String>) -> Result<(), Strin
     Ok(())
 }
 
+/// An Office job may only execute a persisted, approved local-work receipt; it
+/// cannot turn an assistant response into a path, command, permission, or job.
+fn registered_office_root(app: &tauri::AppHandle, run_id: &str, project: &str) -> Result<PathBuf, String> {
+    if !office_id(run_id) { return Err("올바르지 않은 요청 번호예요.".into()); }
+    let base = data_dir(app)?.canonicalize().map_err(|e| e.to_string())?;
+    let state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(base.join("office.json")).map_err(|e| e.to_string())?)
+        .map_err(|_| "저장된 요청을 확인할 수 없어요.")?;
+    let batch = state["office"].as_array().ok_or("실행할 요청을 찾을 수 없어요.")?;
+    let target = batch.iter().filter_map(|turn| turn["runs"].as_array()).flatten().find(|r| {
+        r["execution"].as_str() == Some(run_id) && r["state"] == "running" && r["provider"] == "claude"
+            && r["reviewOnly"].as_bool() != Some(true)
+    }).and_then(|r| r["project"].as_str()).ok_or("실행할 요청을 찾을 수 없어요.")?;
+    let known = state["projects"].as_array().into_iter().flatten().find(|p| p["id"].as_str() == Some(target))
+        .and_then(|p| p["dir"].as_str()).ok_or("등록된 프로젝트를 찾을 수 없어요.")?;
+    if known != project { return Err("프로젝트 작업 경로가 달라 실행하지 않았어요.".into()); }
+    let cwd = project_dir(app, known)?.canonicalize().map_err(|e| e.to_string())?;
+    if base.starts_with(&cwd) || cwd.starts_with(&base) && (cwd == base.join("projects") || !cwd.starts_with(base.join("projects"))) {
+        return Err("Claude Office의 저장 폴더 자체는 작업 대상으로 사용할 수 없어요.".into());
+    }
+    Ok(cwd)
+}
+
+#[tauri::command]
+fn office_progress(receipts: State<'_, Receipts>, run_id: String, after: usize) -> Option<Feed> {
+    office_id(&run_id).then(|| receipts.feed(&run_id, after)).flatten()
+}
+
 /// 대화 한 턴을 돈다. 프로젝트 폴더에서 일하며, 도구 범위는 프로젝트 종류가 정한다.
 /// 사용자의 CLAUDE.md · 스킬 · 훅 · MCP · 설정은 읽지 않는다(--safe-mode, --setting-sources "").
 #[tauri::command]
 async fn run_agent(
     app: tauri::AppHandle,
     runs: State<'_, Runs>,
+    receipts: State<'_, Receipts>,
+    office: Option<bool>,
     run_id: String,
     provider: String,
     prompt: String,
@@ -337,9 +392,17 @@ async fn run_agent(
     max_budget: f64,
     on_line: Channel<String>,
 ) -> Result<i32, String> {
-    let cwd = project_dir(&app, &project)?;
-    std::fs::create_dir_all(&cwd).map_err(|e| e.to_string())?;
-
+    let office = office.unwrap_or(false);
+    if office && provider != "claude" {
+        return Err("메인 대화의 제한 작업은 Claude가 필요해요. 프로젝트 대화에서는 다른 모델도 사용할 수 있어요.".into());
+    }
+    let cwd = if office { registered_office_root(&app, &run_id, &project)? } else {
+        let dir = project_dir(&app, &project)?;
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        dir.canonicalize().map_err(|e| e.to_string())?
+    };
+    runs.reserve(&run_id, &cwd)?;
+    let _reservation = Reservation { runs: &runs, id: &run_id };
     let mut cmd = agent_cmd(&provider)?;
     let mut prompt = prompt;
     match provider.as_str() {
@@ -349,21 +412,29 @@ async fn run_agent(
                 "--safe-mode", "--setting-sources", "", "--permission-mode", "acceptEdits",
                 "--tools",
             ])
-            .arg(&tools);
+            .arg(if office { "Read,Glob,Grep,Write,Edit" } else { &tools });
+            if office {
+                // Do not inherit broad shell/network access or project instructions
+                // from the legacy per-session worker.
+                cmd.args(["--restricted", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--disable-slash-commands"]);
+            }
             if ["low", "medium", "high"].contains(&effort.as_str()) {
                 cmd.arg("--effort").arg(&effort);
             }
             if max_budget > 0.0 {
                 cmd.arg("--max-budget-usd").arg(format!("{max_budget:.2}"));
             }
-            if !allowed.trim().is_empty() {
+            if !office && !allowed.trim().is_empty() {
                 cmd.arg("--allowedTools").arg(&allowed);
             }
             if !append_prompt.trim().is_empty() {
                 cmd.arg("--append-system-prompt").arg(&append_prompt);
             }
             match resume.as_deref() {
-                Some("__continue__") => { cmd.arg("--continue"); } // 이 폴더에서 하던 가장 최근 Claude 대화를 잇는다
+                Some("__continue__") if !office => { cmd.arg("--continue"); }
+                Some(id) if office && !office_id(&format!("office_{id}")) => {
+                    return Err("저장된 Claude 대화 번호를 확인할 수 없어요.".into());
+                }
                 Some(id) if !id.is_empty() => { cmd.arg("--resume").arg(id); }
                 _ => {}
             }
@@ -400,15 +471,30 @@ async fn run_agent(
     }
     cmd.current_dir(&cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
 
-    let mut child = cmd.spawn().map_err(|e| format!("{provider} 를 실행하지 못했습니다: {e}"))?;
-    let mut stdin = child.stdin.take().ok_or("stdin 없음")?;
-    let stdout = child.stdout.take().ok_or("stdout 없음")?;
-    let stderr = child.stderr.take().ok_or("stderr 없음")?;
+    let receipt = if office { Some(receipts.add(&run_id, cwd)?) } else { None };
+    let record = receipt.clone();
+    let started = cmd.spawn();
+    let mut child = match started {
+        Ok(child) => child,
+        Err(e) => {
+            let detail = format!("{provider} 를 실행하지 못했습니다: {e}");
+            if let Some(r) = &receipt { if let Ok(mut r) = r.lock() { r.finish(Some(detail.clone())); } }
+            return Err(detail);
+        }
+    };
+    let mut stdin = child.stdin.take().expect("piped stdin");
+    let stdout = child.stdout.take().expect("piped stdout");
+    let stderr = child.stderr.take().expect("piped stderr");
     let child = Arc::new(Mutex::new(child));
-    runs.0.lock().unwrap().insert(run_id.clone(), child.clone());
+    {
+        let mut live = runs.0.lock().map_err(|_| "실행 목록을 열 수 없어요.")?;
+        let entry = live.get_mut(&run_id).ok_or("실행 목록을 찾을 수 없어요.")?;
+        if entry.cancelled { let _ = child.lock().unwrap().kill(); }
+        entry.child = Some(child.clone());
+    }
 
     let child2 = child.clone();
-    let (code, tail) = tauri::async_runtime::spawn_blocking(move || {
+    let result = tauri::async_runtime::spawn_blocking(move || {
         let _ = stdin.write_all(prompt.as_bytes());
         drop(stdin);
         let err_thread = std::thread::spawn(move || {
@@ -424,25 +510,50 @@ async fn run_agent(
             tail
         });
         for l in BufReader::new(stdout).lines().map_while(Result::ok) {
-            let _ = on_line.send(l);
+            if let Some(r) = &record {
+                if let Ok(mut r) = r.lock() { r.push(l); }
+            } else {
+                let _ = on_line.send(l);
+            }
         }
-        let code = child2.lock().unwrap().wait().map(|s| s.code().unwrap_or(-1)).unwrap_or(-1);
+        // Do not hold the child mutex during a blocking wait: cancel may arrive after stdout closes.
+        let code = loop {
+            let status = child2.lock().unwrap().try_wait();
+            match status {
+                Ok(Some(s)) => break s.code().unwrap_or(-1),
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(25)),
+                Err(_) => break -1,
+            }
+        };
         (code, err_thread.join().unwrap_or_default())
     })
-    .await
-    .map_err(|e| e.to_string())?;
-
-    runs.0.lock().unwrap().remove(&run_id);
-    if code != 0 && code != -1 {
-        return Err(format!("{provider} 종료 코드 {code}: {}", tail.trim()));
-    }
-    Ok(code)
+    .await;
+    let result = result.map_err(|e| e.to_string()).and_then(|(code, tail)| match code {
+        0 => Ok(code),
+        -1 if !office => Ok(code),
+        _ if office => {
+            let message = if tail.contains("--restricted") {
+                "이 Claude 버전은 제한 실행을 지원하지 않아요. Claude를 업데이트한 뒤 다시 시도해 주세요.".into()
+            } else if tail.to_lowercase().contains("not logged in") || tail.to_lowercase().contains("authentication") {
+                "Claude 로그인 상태를 확인해 주세요.".into()
+            } else {
+                format!("Claude 실행이 종료되었어요(코드 {code}). 현재 작업 파일은 그대로 있어요.")
+            };
+            Err(message)
+        },
+        _ => Err(format!("{provider} 종료 코드 {code}: {}", tail.trim())),
+    });
+    if let Some(r) = &receipt { if let Ok(mut r) = r.lock() { r.finish(result.as_ref().err().cloned()); } }
+    result
 }
 
 #[tauri::command]
 fn cancel_agent(runs: State<'_, Runs>, run_id: String) {
-    if let Some(c) = runs.0.lock().unwrap().get(&run_id) {
-        let _ = c.lock().unwrap().kill();
+    if let Ok(mut live) = runs.0.lock() {
+        if let Some(entry) = live.get_mut(&run_id) {
+            entry.cancelled = true;
+            if let Some(child) = &entry.child { let _ = child.lock().unwrap().kill(); }
+        }
     }
 }
 
@@ -459,13 +570,25 @@ pub fn run() {
         })
         .plugin(tauri_plugin_dialog::init())
         .manage(Runs::default())
+        .manage(Receipts::default())
         .invoke_handler(tauri::generate_handler![
             agent_status, load_state, save_state, ensure_project_dir, list_files, read_text,
-            open_path, open_url, save_attachment, read_data_url, run_agent, cancel_agent,
+            open_path, open_url, save_attachment, read_data_url, run_agent, cancel_agent, office_progress,
             browser_info, browser_show, browser_hide, browser_go, browser_action, browser_url
         ])
-        .run(tauri::generate_context!())
-        .expect("Claude Office 를 시작하지 못했습니다");
+        .build(tauri::generate_context!())
+        .expect("Claude Office 를 시작하지 못했습니다")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                let owned = app.state::<Runs>();
+                if let Ok(mut active) = owned.0.lock() {
+                    for entry in active.values_mut() {
+                        entry.cancelled = true;
+                        if let Some(child) = &entry.child { if let Ok(mut child) = child.lock() { let _ = child.kill(); } }
+                    }
+                };
+            }
+        });
 }
 
 #[cfg(test)]

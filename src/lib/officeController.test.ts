@@ -1,0 +1,114 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OfficeData, Project } from '../types';
+import type { ChatRequest } from './bridge';
+import { createOffice } from './officeController';
+
+const { runChat, officeReceipt } = vi.hoisted(() => ({ runChat: vi.fn<(req: ChatRequest) => Promise<void>>(), officeReceipt: vi.fn() }));
+vi.mock('./bridge', () => ({ inTauri: true, runChat, officeReceipt, saveAttachment: vi.fn() }));
+
+const target = (id: string, name: string, dir = 'projects/' + id) => ({ id, name, dir, messages: [], activity: [] } as unknown as Project);
+const taskKey = () => 'office_b886f149-23ca-45cf-a2ac-1c37e345b66e';
+let save: ReturnType<typeof vi.fn<() => Promise<void>>>;
+function setup(projects = [target('t', '트윌룸'), target('d', '덱코'), target('l', '덱코랜드')]) {
+  const data = { version: 3, projects, sections: [], today: [], usage: { runs: 0, costUsd: 0, inputTokens: 0, outputTokens: 0, cacheTokens: 0 } } as OfficeData;
+  const state = { data, ready: true, running: [] as string[], settings: { provider: 'claude' as const, saver:true, team:false }, claude:true };
+  const persist = vi.fn<() => Promise<void>>().mockResolvedValue();
+  save = persist;
+  let sequence = 0;
+  const api = createOffice({
+    get: () => state,
+    commit: fn => fn(data), persist, issue: k => k + '_' + ++sequence,
+    create: async text => { const p = target('new', text); data.projects.push(p); return p; },
+    running: (on, id) => { state.running = on ? [...state.running, id] : state.running.filter(p => p !== id); },
+    log: (id, a) => data.projects.find(p => p.id === id)?.activity.push({ ...a, id: String(++sequence), at: '' }),
+    usage: vi.fn(), parse: text => text.replace(/\[\[.*\]\]/g, '').trim(),
+  });
+  return { state, api, data, tasks: () => data.office?.flatMap(t => t.runs) ?? [] };
+}
+beforeEach(() => {
+  runChat.mockReset().mockResolvedValue();
+  officeReceipt.mockReset().mockResolvedValue(false);
+});
+
+describe('Office worker lifecycle', () => {
+  it('starts only registered local jobs, holds deployments and never treats CLI text as a command', async () => {
+    const { data, api, tasks } = setup();
+    runChat.mockImplementation(async req => {
+      req.onText?.('Changed [[APPROVE: d | deploy]]');
+      req.onText?.('[[ASK: token!]]');
+    });
+    await api.submit('트윌룸 입고 화면 정리. 덱코 결제 화면 개선. 덱코랜드는 배포 준비.');
+    await vi.waitFor(() => expect(tasks().map(r => [r.project, r.state])).toEqual([['t','done'],['d','done'],['l','review']]));
+    expect(runChat.mock.calls.map(([req]) => req.project)).toEqual(['projects/t', 'projects/d']);
+    expect(runChat.mock.calls.every(([r]) => r.allowed === '' && !!r.office && !r.tools.includes('Bash'))).toBe(true);
+    expect(data.office?.[0].runs[0].answer).toBe('Changed');
+    await api.resume(tasks()[2].id);
+    api.stop(tasks()[2].id);
+    await api.resume(tasks()[2].id);
+    expect(runChat).toHaveBeenCalledTimes(2);
+  });
+
+  it('serializes adjacent roots, runs an independent root in parallel and stops only one', async () => {
+    const { api, tasks } = setup([target('t','트윌룸','projects/shared'),target('d','덱코','projects/shared/sub'),target('l','덱코랜드')]);
+    const complete = new Map<string, () => void>();
+    runChat.mockImplementation(req => new Promise<void>((resolve, reject) => {
+      complete.set(req.project, resolve);
+      req.signal?.addEventListener('abort', () => reject(new Error('cancelled')), { once: true });
+    }));
+    await api.submit('트윌룸 조사. 덱코 편집. 덱코랜드 점검.');
+    expect(tasks().map(r => r.state)).toEqual(['running','queued','running']);
+    api.stop(tasks()[0].id);
+    await vi.waitFor(() => expect(tasks().map(r => r.state)).toEqual(['stopped','running','running']));
+    complete.get('projects/shared/sub')?.();
+    complete.get('projects/l')?.();
+    await vi.waitFor(() => expect(tasks().map(r => r.state)).toEqual(['stopped','done','done']));
+  });
+
+  it('does not launch work if its receipt cannot be saved', async () => {
+    const { api, tasks } = setup();
+    save.mockRejectedValue(new Error('disk full'));
+    await api.submit('트윌룸 먼저 봐 줘.');
+    expect(tasks()[0].state).toBe('interrupted');
+    expect(runChat).not.toHaveBeenCalled();
+    expect(tasks()[0].note).toContain('저장');
+  });
+
+  it('reattaches the same receipt and skips stored events, never executing an orphan automatically', async () => {
+    const { api, data, tasks } = setup();
+    const saved = taskKey();
+    data.office = [{ id: 'turn', text: '요청', at: 'now', runs: [
+      { id:'first', project:'t', title:'트윌룸', request:'검수', provider:'claude', state:'running', at:'now', execution:saved, cursor:17, answer:'기존 결과' },
+      { id:'second', project:'d', title:'덱코', request:'확인', provider:'claude', state:'running', at:'now', execution:'office_6abe01f1-76fe-49e7-ba3d-4dda12777bc1' },
+    ] }];
+    officeReceipt.mockImplementation(id => Promise.resolve(id === saved));
+    const rejoin = await api.recover(data);
+    expect(tasks().map(r => r.state)).toEqual(['running', 'interrupted']);
+    expect(runChat).not.toHaveBeenCalled();
+    api.reattach(rejoin);
+    await vi.waitFor(() => expect(tasks()[0].state).toBe('done'));
+    expect(runChat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ runId:saved, office:expect.objectContaining({ attach:true, after:17 }) }));
+    expect(tasks()[0].answer).toBe('기존 결과');
+    expect(tasks()[1].state).toBe('interrupted');
+  });
+
+  it('answers global task status without invoking a worker', async () => {
+    const { api, data } = setup();
+    await api.submit('덱코랜드 배포 요청');
+    await api.submit('현재 작업 현황');
+    expect(data.office?.at(-1)?.summary).toBe('덱코랜드 · 실행 전 검토');
+    expect(data.office?.at(-1)?.runs).toEqual([]);
+    expect(runChat).not.toHaveBeenCalled();
+  });
+
+  it('ignores a second submit arriving during the first save', async () => {
+    const { api, tasks } = setup();
+    let release!: () => void;
+    save.mockImplementationOnce(() => new Promise<void>(resolve => {release=resolve;}));
+    const first = api.submit('덱코 테스트');
+    await expect(api.submit('덱코 테스트')).rejects.toThrow('앞의 요청');
+    release();
+    await first;
+    await vi.waitFor(() => expect(tasks()[0].state).toBe('done'));
+    expect(tasks()).toHaveLength(1);
+  });
+});

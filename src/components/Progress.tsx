@@ -13,9 +13,9 @@ const STATUS: Record<string, string> = { running: '진행 중', done: '완료', 
 const time = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** 진행 = 업무일지: 요청마다 한 일을 묶어 보여 준다. 화살표로 펼치면 정리한 내용과 세부 내역이 나온다. */
-function Journal({ project, busy }: { project: Project; busy: boolean }) {
+function Journal({ project, busy, requestId }: { project: Project; busy: boolean; requestId?: string }) {
   const team = useStore((s) => s.settings.team && s.settings.provider === 'claude');
-  const entries = useMemo(() => buildJournal(project.activity, busy), [project.activity, busy]);
+  const entries = useMemo(() => buildJournal(requestId ? project.activity.filter(a => a.req === requestId) : project.activity, busy), [project.activity, busy, requestId]);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   useEffect(() => { setOpen({}); }, [project.id]);
 
@@ -41,7 +41,7 @@ function Journal({ project, busy }: { project: Project; busy: boolean }) {
               </div>
               {isOpen && (
                 <div className="jbody">
-                  {e.summary && <div className="jsummary">{e.status === 'done' ? <Answer text={e.summary} summary /> : e.summary}</div>}
+                  {e.summary && <div className="jsummary">{e.status === 'done' ? <Answer text={e.summary} summary openInOffice={!requestId} /> : e.summary}</div>}
                   {e.status === 'running' && !e.summary && <p className="jsummary dim">{e.steps.at(-1)?.label ?? '작업 중'}</p>}
                   {e.files.length > 0 && <p className="jfiles">{e.files.map((f) => <code key={f}>{f}</code>)}</p>}
                   {e.steps.length > 0 && (
@@ -66,8 +66,8 @@ function Journal({ project, busy }: { project: Project; busy: boolean }) {
   );
 }
 
-export function Progress({ project, hidden }: { project: Project; hidden?: boolean }) {
+export function Progress({ project, hidden, requestId, officeScope }: { project: Project; hidden?: boolean; requestId?: string; officeScope?: boolean }) {
   const busy = useStore((s) => s.running.includes(project.id));
-  return <WorkStage key={project.id} project={project} busy={busy} hidden={hidden}
-    journal={<Journal project={project} busy={busy} />} />;
+  return <WorkStage key={project.id} project={project} busy={busy} hidden={hidden} officeScope={officeScope}
+    journal={<Journal project={project} busy={busy} requestId={requestId} />} />;
 }

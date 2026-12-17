@@ -40,13 +40,13 @@ function useStageFiles(project: Project, busy: boolean, inspecting: boolean) {
 
 /** The native WebView is shared. Existing pages are not activity in a newly
  * opened session. Never follow ambiguous navigation from concurrent sessions. */
-function useNavigation(projectId: string, busy: boolean) {
+function useNavigation(projectId: string, busy: boolean, disabled?: boolean) {
   const shared = useStore(s => s.running.some(id => id !== projectId));
   const last = useRef<string | undefined>(undefined);
   const [page, setPage] = useState<Navigation | null>(null);
   useEffect(() => {
     if (!inTauri) return;
-    if (shared) {
+    if (shared || disabled) {
       // Require a fresh observed navigation after another session uses the app.
       last.current = undefined;
       setPage(null);
@@ -66,12 +66,12 @@ function useNavigation(projectId: string, busy: boolean) {
     // Sample once on mount and once at completion so a short run is observable.
     void observe();
     return () => { stopped = true; clearTimeout(timer); };
-  }, [busy, shared]);
-  return shared ? null : page;
+  }, [busy, shared, disabled]);
+  return shared || disabled ? null : page;
 }
 
-function Sources({ files, current, failed, select }: {
-  files: FileEntry[]; current: Surface; failed: boolean; select: (s: Surface) => void;
+function Sources({ files, current, failed, select, officeScope }: {
+  files: FileEntry[]; current: Surface; failed: boolean; select: (s: Surface) => void; officeScope?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const list = useRef<HTMLDivElement>(null);
@@ -95,7 +95,7 @@ function Sources({ files, current, failed, select }: {
         }} />
       {!query && <>
         <button aria-current={current.kind === 'journal'} onClick={() => select({ kind: 'journal' })}>작업 기록</button>
-        {inTauri && <button aria-current={current.kind === 'browser'} onClick={() => select({ kind: 'browser' })}>브라우저</button>}
+        {inTauri && <button aria-current={current.kind === 'browser'} onClick={() => select({ kind: 'browser' })}>{officeScope ? '공유 브라우저' : '브라우저'}</button>}
       </>}
       {failed && <p role="status">파일 목록을 갱신하지 못했어요.</p>}
       {visible.length ? (
@@ -126,22 +126,23 @@ interface Props {
   busy: boolean;
   hidden?: boolean;
   journal: ReactNode;
+  officeScope?: boolean;
 }
 
-export function WorkStage({ project, busy, hidden, journal }: Props) {
+export function WorkStage({ project, busy, hidden, journal, officeScope }: Props) {
   const [menu, setMenu] = useState<HTMLButtonElement | null>(null);
   const [pin, setPin] = useState<Surface | null>(null);
   const { files, failed } = useStageFiles(project, busy, !!menu);
-  const navigation = useNavigation(project.id, busy);
+  const navigation = useNavigation(project.id, busy, officeScope);
   const focus = useStore(s => s.browserFocus);
   const previousFocus = useRef(focus);
   useEffect(() => {
-    if (inTauri && previousFocus.current !== focus) {
+    if (inTauri && !officeScope && previousFocus.current !== focus) {
       setPin({ kind: 'browser' }); // Explicit link click from a chat or journal.
       setMenu(null);
     }
     previousFocus.current = focus;
-  }, [focus]);
+  }, [focus, officeScope]);
   useEffect(() => { if (hidden) setMenu(null); }, [hidden]);
 
   const auto = useMemo(() => followStage(project, files, navigation), [project, files, navigation]);
@@ -156,7 +157,7 @@ export function WorkStage({ project, busy, hidden, journal }: Props) {
   const displayed = displayedSurface(current, shown?.project === project.dir ? shown.surface : { kind: 'journal' }, files);
   const displayedPath = displayed.kind === 'file' ? displayed.path : '';
   const displayedKind = displayed.kind === 'file' ? previewKind(displayed.path) : displayed.kind;
-  const status = pin ? '화면 고정' : busy ? '작업 따라가는 중'
+  const status = pin ? officeScope && pin.kind === 'browser' ? '공유 화면 · 이 작업과 별도' : '화면 고정' : busy ? '작업 따라가는 중'
     : project.activity.at(-1)?.kind === 'error' ? '중단됨' : '';
   const resume = pin ? '작업 따라가기' : '이 화면 고정';
   const web = auto.kind === 'file' && previewKind(auto.path) === 'web' ? auto.path : '';
@@ -191,7 +192,7 @@ export function WorkStage({ project, busy, hidden, journal }: Props) {
         </button>
         {menu && !hidden && (
           <Popover anchor={menu} onClose={closeMenu}>
-            <Sources files={files} current={displayed} failed={failed} select={s => { setPin(s); closeMenu(); }} />
+            <Sources files={files} current={displayed} failed={failed} officeScope={officeScope} select={s => { setPin(s); closeMenu(); }} />
           </Popover>
         )}
       </header>

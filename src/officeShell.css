@@ -68,3 +68,7 @@
 .office-recovery .recovery-brand { font-size: 13px; font-weight: 650; }
 .office-recovery .actions { margin-top: 20px; flex-wrap: wrap; justify-content: flex-start; }
 .office-recovery [role="status"] { margin-block-start: 12px; color: var(--err); }
+
+.tb-brand { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.tb-brand img { border-radius: 5px; pointer-events: none; }
+@media (max-width: 350px) { .tb-brand { gap: 5px; } .tb-brand img { width: 17px; height: 17px; } }

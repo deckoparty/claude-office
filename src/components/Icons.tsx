@@ -23,3 +23,9 @@ export const ClipIcon = () => svg(<path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3
 export const CloseIcon = () => svg(<path d="M6 6l12 12M18 6L6 18" />);
 export const GearIcon = () => svg(<><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" /></>);
 export const RefreshIcon = () => svg(<path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5" />);
+export const SearchIcon = () => svg(<><circle cx="10.5" cy="10.5" r="6.8" /><path d="m16 16 5 5" /></>);
+export const HistoryIcon = () => svg(<path d="M3 10a9 9 0 1 1 2 8M3 4v6h6m3-3v5l3.5 2" />);
+export const ScreenIcon = () => svg(<><rect x="2" y="4" width="20" height="14" rx="2.4" /><path d="M8 21h8m-4-3v3" /></>);
+export const MessageIcon = () => svg(<path d="M19 4a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z" />);
+export const ShieldIcon = () => svg(<path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5ZM8.8 11.7l2.2 2.2 4.5-4.8" />);
+export const StopIcon = () => svg(<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none" />);

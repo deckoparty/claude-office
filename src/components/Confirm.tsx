@@ -1,6 +1,7 @@
 export interface Ask {
   message: string;
   yes: string;
+  no?: string;
   onYes: () => void;
 }
 
@@ -11,7 +12,7 @@ export function Confirm({ ask, close }: { ask: Ask; close: () => void }) {
       <div className="modal" role="alertdialog" aria-label="확인">
         <p className="confirmtext">{ask.message}</p>
         <div className="actions">
-          <button autoFocus onClick={close}>취소</button>
+          <button autoFocus onClick={close}>{ask.no ?? '취소'}</button>
           <button className="primary" onClick={() => { close(); ask.onYes(); }}>{ask.yes}</button>
         </div>
       </div>

@@ -37,6 +37,8 @@ export interface ChatRequest {
   onDelegateDone?: (id: string) => void;
   onUsage?: (u: RunUsage) => void;
   onRateLimit?: (l: RateLimit) => void;
+  /** Main conversation workers have a bounded replayable event feed. */
+  office?: { attach?: boolean; after?: number; onCursor: (cursor: number, dropped: boolean) => void };
 }
 export interface FileEntry {
   path: string;
@@ -175,20 +177,84 @@ function handleClaude(ev: Record<string, any>, req: ChatRequest): string | undef
   }
 }
 
+interface OfficeFeed {
+  cursor: number;
+  lines: [number, string][];
+  finished: boolean;
+  dropped: boolean;
+  error?: string | null;
+}
+
+export async function officeReceipt(runId: string): Promise<boolean> {
+  if (!inTauri) return false;
+  return !!await call<OfficeFeed | null>('office_progress', { runId, after: 0 });
+}
+
+const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+async function watchOffice(req: ChatRequest, start?: Promise<number>): Promise<void> {
+  let settled = false, bootFailure: unknown;
+  if (start) void start.then(() => { settled = true; }, e => { settled = true; bootFailure = e; });
+  let after = req.office?.after ?? 0;
+  let failure: string | undefined;
+  let sendCancel = false;
+  let pollsFailed = 0;
+  while (true) {
+    if (req.signal?.aborted && !sendCancel) {
+      // Cancellation can arrive before registration. Retry once a receipt appears.
+      await call('cancel_agent', { runId: req.runId });
+    }
+    let feed: OfficeFeed | null;
+    try {
+      feed = await call<OfficeFeed | null>('office_progress', { runId: req.runId, after });
+      pollsFailed = 0;
+    } catch {
+      if (++pollsFailed < 3) { await wait(300); continue; }
+      throw new Error('작업에 다시 연결하지 못했어요. 재연결할 때까지 새 실행을 시작하지 않아요.');
+    }
+    if (!feed) {
+      if (req.office?.attach || settled) throw new Error(bootFailure ? String(bootFailure) : '이전 실행의 상태를 확인할 수 없어요.');
+    } else {
+      if (req.signal?.aborted) {
+        await call('cancel_agent', { runId: req.runId });
+        sendCancel = true;
+      }
+      for (const [, line] of feed.lines) {
+        if (handleLine(line, req)) failure = 'Claude가 요청을 완료하지 못했어요. 연결 상태나 사용량을 확인해 주세요.';
+      }
+      if (feed.cursor !== after || feed.dropped) req.office?.onCursor(feed.cursor, feed.dropped);
+      after = feed.cursor;
+      if (feed.finished) {
+        if (req.signal?.aborted) throw new Error('사용자가 작업을 중지했습니다.');
+        if (failure || feed.error) throw new Error(failure ?? feed.error!);
+        return;
+      }
+    }
+    await wait(320);
+  }
+}
+
 /** 대화 한 턴. 끝나면 resolve, 실패 · 중지면 throw. */
 export async function runChat(req: ChatRequest): Promise<void> {
   if (!inTauri) return (await import('./mock')).mockChat(req);
   const { invoke, Channel } = await import('@tauri-apps/api/core');
+  const args = {
+    runId: req.runId, provider: req.provider, prompt: req.prompt, project: req.project, tools: req.tools,
+    allowed: req.allowed, appendPrompt: req.guide, resume: req.resume ?? null, effort: req.effort, maxBudget: req.maxBudget,
+  };
+  if (req.office) {
+    if (req.signal?.aborted && !req.office.attach) throw new Error('사용자가 작업을 중지했습니다.');
+    return watchOffice(req, req.office.attach ? undefined : invoke<number>('run_agent', {
+      ...args, office: true, onLine: new Channel<string>(),
+    }));
+  }
   let failure: string | undefined;
   const channel = new Channel<string>();
   channel.onmessage = (line) => { failure = handleLine(line, req) ?? failure; };
-  const abort = () => void invoke('cancel_agent', { runId: req.runId });
+  const abort = () => { void invoke('cancel_agent', { runId: req.runId }).catch(() => {}); };
   req.signal?.addEventListener('abort', abort, { once: true });
   try {
-    await invoke('run_agent', {
-      runId: req.runId, provider: req.provider, prompt: req.prompt, project: req.project, tools: req.tools,
-      allowed: req.allowed, appendPrompt: req.guide, resume: req.resume ?? null, effort: req.effort, maxBudget: req.maxBudget, onLine: channel,
-    });
+    await invoke('run_agent', { ...args, office: false, onLine: channel });
   } finally {
     req.signal?.removeEventListener('abort', abort);
   }

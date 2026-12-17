@@ -1,9 +1,9 @@
 import { memo, useMemo, useState, type MouseEvent } from 'react';
-import { browserGo, inTauri } from '../lib/bridge';
+import { browserGo, inTauri, openUrl } from '../lib/bridge';
 import { chatToHtml } from '../lib/render';
 import { useStore } from '../store';
 
-export const Answer = memo(function Answer({ text, summary }: { text: string; summary?: boolean }) {
+export const Answer = memo(function Answer({ text, summary, openInOffice = true }: { text: string; summary?: boolean; openInOffice?: boolean }) {
   const markup = useMemo(() => ({ __html: chatToHtml(text) }), [text]);
   const [status, setStatus] = useState('');
 
@@ -13,6 +13,7 @@ export const Answer = memo(function Answer({ text, summary }: { text: string; su
     if (link) {
       event.preventDefault();
       if (!inTauri) return setStatus('앱에서 링크를 열 수 있어요.');
+      if (!openInOffice) { await openUrl(link.href).catch(() => setStatus('링크를 열지 못했어요.')); return; }
       useStore.getState().focusBrowser();
       await browserGo(link.href).catch(() => setStatus('링크를 열지 못했어요.'));
       return;

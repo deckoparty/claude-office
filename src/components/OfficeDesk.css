@@ -1,0 +1,170 @@
+/* The main shell is deliberately quiet: prompt first, status where it belongs. */
+.office-desk {
+  min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr);
+  background: var(--bg); color: var(--text); overflow: hidden;
+  --office-row: color-mix(in srgb, var(--raise) 72%, var(--bg));
+  --office-quiet: color-mix(in srgb, var(--dim) 88%, var(--text));
+  --review-ink: #906020;
+}
+:root[data-theme="dark"] .office-desk { --review-ink: #edb573; }
+.office-desk[hidden], .office-desk [hidden] { display: none !important; }
+.office-desk :is(button, textarea, input):focus-visible { outline-width: 2px; }
+.office-desk .office-thread {
+  min-height: 0; min-width: 0; display: flex; flex-direction: column; position: relative;
+  align-items: stretch; overflow: hidden; background: transparent; border: 0;
+}
+.office-desk .office-thread.fresh { align-items: center; justify-content: safe center; overflow: auto; }
+.office-start { width: min(752px, calc(100% - 44px)); margin: clamp(16px, 5vh, 54px) auto; }
+.office-inbox-mark { display: block; color: var(--hair-2); margin: 0 auto 15px; }
+.office-start h1 { font-size: clamp(28px, 4vw, 36px); font-weight: 620; line-height: 1.24; letter-spacing: -.045em; margin: 0 0 29px; text-align: center; }
+.office-compose { --compose-inset: 24px; width: 100%; max-width: 800px; margin: 0 auto; padding: 8px var(--compose-inset) max(20px, env(safe-area-inset-bottom)); flex: none; }
+.office-compose.hero-compose { padding: 0; }
+.office-thread .office-compose .composer {
+  --edge-radius: 15px; --action-size: 36px; display: flex; flex-direction: column;
+  margin: 0; min-height: 119px; padding: 13px 13px 11px; box-shadow: 0 2px 9px #00000009;
+}
+.office-thread .hero-compose .composer { --edge-radius: 19px; --action-size: 39px; min-height: 149px; padding: 15px 16px 13px; box-shadow: 0 8px 24px #00000010; }
+.office-thread .office-compose.dropping .composer { border-color: var(--accent); }
+.office-thread .office-compose textarea { font-size: 15px; flex: 1 1 auto; min-height: 47px; padding: 4px 5px; background: transparent; }
+.office-thread .hero-compose textarea { font-size: 17px; min-height: 67px; }
+.office-thread .office-compose .composer-state { margin-inline: auto 5px; }
+.office-thread .office-compose .composer-hint { display: none; }
+.office-thread .office-compose .send { border-radius: 9px; }
+.office-thread .office-compose .send:not(:disabled) { color: var(--accent-ink); }
+:root[data-theme="dark"] .office-thread .office-compose .send:not(:disabled) { background: #ec7855; color: #191817; }
+.office-scope { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 33px; border: 0; background: none; color: var(--dim); font-size: 13px; font-weight: 560; padding: 3px 5px; }
+.office-scope span { font-size: 17px; line-height: 1; font-weight: 670; }
+.office-scope svg { width: 13px; height: 13px; transform: rotate(90deg); }
+.office-project-picker { min-width: 227px; padding: 5px; }
+.office-project-picker label { display: flex; align-items: center; gap: 7px; margin: 3px 0 4px; padding: 5px 6px; border-bottom: 1px solid var(--hair); }
+.office-project-picker label input { width: 100%; min-width: 0; padding: 3px; border: 0; background: transparent; color: var(--text); }
+.office-project-picker button { display: flex; gap: 8px; width: 100%; align-items: center; text-align: left; white-space: normal; overflow-wrap: anywhere; padding: 8px; min-height: 35px; background: none; border: 0; border-radius: 6px; }
+.office-project-picker button:hover, .office-project-picker button[aria-current="true"] { background: var(--user); }
+.office-project-picker p { margin: 5px 8px; color: var(--dim); }
+.office-resolved { display: flex; flex-wrap: wrap; gap: 5px 9px; margin: 7px 3px 0; color: var(--dim); font-size: 12px; }
+.office-resolved span { display: inline-flex; align-items: center; gap: 4px; }
+.office-resolved svg { width: 14px; height: 14px; }
+
+.office-recent { margin: clamp(25px, 4vh, 41px) 12px 0; }
+.office-recent header { display: flex; justify-content: space-between; align-items: center; color: var(--dim); margin: 0 0 5px; }
+.office-recent header button { display: flex; align-items: center; gap: 5px; background: none; padding-inline-end: 0; color: var(--dim); border: 0; font-size: 13px; }
+.office-recent header button:hover { color: var(--text); }
+.office-recent-row {
+  display: grid; grid-template-columns: auto minmax(55px, 110px) minmax(0, 1fr) auto 16px; place-items: center start;
+  width: 100%; min-height: 50px; padding: 7px 0; text-align: left; border: 0; background: none; gap: 11px; border-radius: 6px;
+}
+.office-recent-row + .office-recent-row { border-top: 1px solid var(--hair); }
+.office-recent-row small { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
+.office-recent-row time { grid-column: 4; }
+.office-recent-row time, .office-recent-row > svg:last-child { color: var(--dim); font-size: 13px; }
+.office-recent-row span { overflow: hidden; text-overflow: ellipsis; width: 100%; }
+
+.office-desk.with-stage { grid-template-columns: minmax(0, 1fr) clamp(370px, 38vw, 528px); }
+.office-desk.stage-full { grid-template-columns: minmax(0, 1fr); }
+.office-desk.with-stage:not(.stage-full) .office-thread { background: color-mix(in srgb, var(--raise) 24%, var(--bg)); border-inline-start: 1px solid var(--hair); }
+.office-desk.with-stage .office-compose { --compose-inset: 18px; }
+.office-preview { min-width: 0; min-height: 0; padding: 0 14px 12px; display: flex; flex-direction: column; background: var(--sunk); }
+.office-preview-title, .office-thread-title { height: 53px; flex: none; display: flex; align-items: center; gap: 9px; }
+.office-preview-title { padding-inline: 6px 3px; }
+.office-preview-title b { margin-inline-end: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.office-preview-title .iconbtn, .office-thread-title svg { color: var(--dim); }
+.office-preview .progress { height: 100%; min-height: 0; overflow: hidden; border-radius: 10px; border: 1px solid var(--hair); }
+.office-thread-title { width: min(100%, 800px); margin-inline: auto; padding: 0 24px; }
+.office-desk.with-stage .office-thread-title { padding-inline: 18px; }
+.office-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+.office-messages { width: min(100%, 800px); margin: 0 auto; padding: 0 24px 22px; }
+.office-desk.with-stage .office-messages { padding-inline: 18px; }
+.office-turn { padding-top: 9px; min-width: 0; }
+.office-turn + .office-turn { margin-top: 27px; }
+.office-user { max-width: 88%; width: fit-content; margin-inline-start: auto; background: var(--user); white-space: pre-wrap; font-size: 15px;
+  line-height: 1.7; padding: 11px 15px; border-radius: 14px 14px 4px 14px; overflow-wrap: anywhere; }
+.office-speaker { margin: 23px 0 8px; display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.office-claude-mark { color: var(--accent-soft); }
+.office-speaker time { font-size: 12px; color: var(--dim); }
+.office-project-mark { flex-shrink: 0; color: var(--dim); }
+.office-project-mark[data-brand="트윌룸"] { color: #7b6f93; }
+.office-project-mark[data-brand="덱코"] { color: var(--accent); }
+.office-project-mark[data-brand="덱코랜드"] { color: var(--ok); }
+:root[data-theme="dark"] .office-project-mark[data-brand="트윌룸"] { color: #c7cddd; }
+
+.office-mention { display: inline-flex; align-items: center; gap: 4px; font-size: .91em; vertical-align: .02em; border-radius: 5px;
+  padding: 0 5px; background: var(--raise); font-weight: 620; white-space: nowrap; }
+.office-mention svg { width: 14px; height: 14px; }
+.office-summary { white-space: pre-wrap; margin: 8px 0; color: var(--office-quiet); }
+.office-task-detail .office-partial { display: block; margin: 5px 0 7px; color: var(--dim); border: 0; padding: 2px 0; background: none; }
+.office-tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.office-task { min-width: 0; }
+.office-task-row { display: flex; align-items: center; min-height: 48px; padding: 2px 4px 2px 7px; gap: 2px; border-radius: 9px; background: var(--office-row); }
+.office-task-row[data-picked] { background: var(--user); }
+.office-task-title {
+  display: flex; align-items: center; text-align: start; gap: 8px; flex: 1; width: 0; border: 0; padding: 6px 2px; background: transparent;
+  min-height: 39px; border-radius: 6px; white-space: normal;
+}
+.office-task-title > :is(svg, b, .office-task-state) { flex: none; }
+.office-task-title > span[title] { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--office-quiet); font-size: 13px; }
+.office-task-title:is(:hover, :active) { background: transparent; }
+.office-task-title b { font-weight: 630; font-size: 14px; max-width: min(120px, 27%); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.office-task-title[aria-expanded="true"] > svg:last-child { transform: rotate(90deg); }
+.office-task-state { display: flex; align-items: center; color: var(--dim); font-size: 12.5px; gap: 5px; }
+.office-task[data-state="done"] .office-task-state, .office-task[data-state="running"] .office-task-state { color: var(--ok); }
+.office-task:is([data-state="review"], [data-state="interrupted"]) .office-task-state { color: var(--review-ink); }
+.office-task[data-state="error"] .office-task-state { color: var(--err); }
+.office-task-state i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.office-task-row .iconbtn { width: 32px; height: 34px; color: var(--dim); flex: none; }
+.office-task-row .iconbtn[aria-pressed="true"] { color: var(--text); }
+.office-task-detail, .office-inline-answer { padding: 8px 11px 9px; margin: 0; min-width: 0; }
+.office-inline-answer { color: var(--dim); }
+.office-task-detail p { margin: 2px 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.office-run-original { color: var(--dim); font-size: 13px; }
+.office-run-note { color: var(--office-quiet); }
+.office-task[data-state="error"] .office-run-note { color: var(--err); }
+.office-task-detail .answer, .office-inline-answer .answer { color: var(--text); margin: 8px 0 2px; }
+.office-notice, .office-review { padding: 9px 12px; margin: 0 0 8px; border-radius: 10px; border: 1px solid var(--hair-2); background: var(--office-row); }
+.office-review { margin-bottom: 0; }
+.office-review b, .office-detail-actions button { display: inline-flex; align-items: center; gap: 6px; }
+.office-review b { color: var(--review-ink); font-weight: 640; margin-bottom: 4px; }
+.office-detail-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.office-detail-actions button { white-space: normal; background: var(--raise); min-height: 32px; padding: 4px 8px; }
+.office-detail-actions .office-primary { color: var(--bg); background: var(--text); border-color: transparent; font-weight: 620; }
+.office-notice { display: flex; align-items: center; gap: 7px; justify-content: space-between; color: var(--err); font-size: 13px; }
+.office-jump { align-self: center; font-size: 12.5px; border-radius: 16px; }
+.office-jump svg { vertical-align: middle; transform: rotate(90deg); }
+.office-detached-empty { color: var(--dim); }
+
+@media (max-width: 855px) {
+  .office-start { width: min(690px, calc(100% - 36px)); }
+  .office-thread-title, .office-messages { padding-inline: 17px; }
+  .office-compose { --compose-inset: 17px; }
+  .office-preview { padding: 0 8px 7px; }
+}
+@media (max-width: 430px) {
+  .office-recent-row { grid-template-columns: auto minmax(0, 1fr) auto 16px; }
+  .office-recent-row time { grid-column: 3; }
+  .office-recent-row small { display: none; }
+  .office-start { width: calc(100% - 26px); margin-block: 24px; }
+  .office-inbox-mark { width: 125px; height: 74px; }
+  .office-start h1 { margin-bottom: 20px; }
+  .office-thread-title, .office-messages { padding-inline: 10px; }
+  .office-compose { --compose-inset: 10px; padding-bottom: 10px; }
+  .office-user { max-width: 96%; }
+  .office-task-title { display: grid; gap: 0 5px; grid-template-columns: auto minmax(0, 1fr) auto 13px; }
+  .office-task-title > :first-child { grid-row: 1 / 3; }
+  .office-task-title > b { max-width: 100%; grid-column: 2; grid-row: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .office-task-title > span[title] { grid-column: 2; grid-row: 2; }
+  .office-task-title > .office-task-state { grid-column: 3; grid-row: 1 / 3; }
+  .office-task-title > svg:last-child { grid-column: 4; grid-row: 1 / 3; width: 12px; }
+  .office-task-title { min-height: 43px; }
+  .office-task-row .iconbtn { width: 34px; }
+  .office-scope { max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
+  .office-thread .office-compose .composer-state { font-size: 11px; margin-inline: auto 0; }
+  .office-thread .office-compose .composer { padding-inline: 7px; }
+}
+@media (pointer: coarse) {
+  .office-thread .office-compose .composer { --action-size: 44px; }
+  .office-scope, .office-task-title, .office-detail-actions button, .office-task-row .iconbtn { min-height: 44px; }
+  .office-task-row .iconbtn { width: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .office-preview { animation: office-stage-in 145ms ease-out; }
+  @keyframes office-stage-in { from { opacity: .66; } to { opacity: 1; } }
+}

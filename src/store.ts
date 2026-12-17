@@ -3,6 +3,8 @@ import type { Activity, AskField, OfficeData, Phase, Project, RateLimit, SavedCh
 import { agentStatus, browserInfo, ensureProjectDir, loadData, runChat, saveData, type AgentStatus } from './lib/bridge';
 import { ALLOWED, TOOLS, buildGuide, kickoffPrompt, roleForPhase, roleFromDescription, rolesOf, type RunOptions } from './lib/profiles';
 import { PROVIDERS, limitsFor, loadSettings, saveSettings, type Provider, type Settings } from './lib/settings';
+import { createOffice } from './lib/officeController';
+import { canReadOffice } from './lib/officeRuns';
 
 export const uid = (p: string) => `${p}_${crypto.randomUUID()}`;
 const now = () => new Date().toISOString();
@@ -45,6 +47,8 @@ export interface NewSession {
   newSectionName?: string;
   /** 그 폴더에서 하던 Claude 대화를 이어 간다 */
   continuePrev?: boolean;
+  /** Keep the main conversation in view when creating a scratch project. */
+  background?: boolean;
 }
 
 const QUOTED_PATH = /["'“]([A-Za-z]:[\\/][^"'”\r\n]+)["'”]/; // 공백이 든 경로는 따옴표로 감싼다
@@ -80,12 +84,13 @@ const emptyData = (): OfficeData => ({
 
 /** 저장된 데이터를 현재 형식으로 올린다. v2(종류별 프로젝트) 는 섹션 하나로 모은다. */
 export function migrate(raw: unknown): OfficeData | null {
-  const d = raw as { version?: number; projects?: any[]; sections?: Section[]; today?: string[]; usage?: OfficeData['usage'] } | null;
+  const d = raw as { version?: number; projects?: any[]; sections?: Section[]; today?: string[]; usage?: OfficeData['usage']; office?: unknown } | null;
   if (!d || (d.version !== 2 && d.version !== 3)) return null;
   // 깨진 문서를 첫 실행 데이터로 바꾸지 않는다. v2의 선택 필드는 그대로 허용한다.
   if (!Array.isArray(d.projects) || d.projects.some(p => !p || typeof p.id !== 'string')) return null;
   if (d.sections !== undefined && (!Array.isArray(d.sections) || d.sections.some(s => !s || typeof s.id !== 'string' || typeof s.name !== 'string'))) return null;
   if (d.today !== undefined && (!Array.isArray(d.today) || d.today.some(id => typeof id !== 'string'))) return null;
+  if (d.office !== undefined && !canReadOffice(d.office)) return null;
   const base = emptyData();
   const sections = d.version === 3 && d.sections?.length ? d.sections : [{ id: uid('sec'), name: '기본' }];
   const projects: Project[] = (d.projects ?? []).map((p) => ({
@@ -96,7 +101,7 @@ export function migrate(raw: unknown): OfficeData | null {
     suggestions: p.suggestions ?? [],
     staff: { ...emptyStaff(), ...Object.fromEntries(Object.entries(p.staff ?? {}).map(([k, v]) => [k, { ...(v as StaffState), status: 'idle' as const }])) },
   }));
-  return { ...base, version: 3, sections, projects, today: (d.today ?? []).filter((id) => projects.some((p) => p.id === id)), usage: d.usage ?? base.usage };
+  return { ...base, version: 3, sections, projects, today: (d.today ?? []).filter((id) => projects.some((p) => p.id === id)), usage: d.usage ?? base.usage, ...(d.office === undefined ? {} : { office: d.office }) };
 }
 
 /** Validate the parts that are rendered and edited after boot, after applying compatibility defaults. */
@@ -134,10 +139,16 @@ interface Store {
   settings: Settings;
   setSettings: (s: Partial<Settings>) => void;
   init: () => Promise<void>;
-  /** 'home' = 섹션 · 오늘 작업 고르기, 'work' = 작업 창 */
-  view: 'home' | 'work';
+  /** Home is the main conversation; the existing library and sessions remain. */
+  view: 'home' | 'work' | 'library';
   activeId: string | null;
   goHome: () => void;
+  goLibrary: () => void;
+  submitOffice: (text: string, selection?: string | null, files?: File[]) => Promise<string>;
+  resumeOffice: (id: string) => Promise<void>;
+  stopOffice: (id: string) => void;
+  saveError: boolean;
+  retrySave: () => Promise<void>;
   startWork: (ids: string[]) => void;
   openSession: (id: string) => void;
   addSection: (name: string) => string;
@@ -163,12 +174,20 @@ const controllers = new Map<string, AbortController>();
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
 export const useStore = create<Store>((set, get) => {
+  let saving = Promise.resolve();
+  const persist = () => {
+    clearTimeout(saveTimer);
+    const snapshot = get().data;
+    const write = saving.then(() => saveData(snapshot));
+    saving = write.then(() => { if (get().saveError) set({ saveError: false }); }, () => set({ saveError: true }));
+    return write;
+  };
   const commit = (fn: (d: OfficeData) => void) => {
     const next = structuredClone(get().data);
     fn(next);
     set({ data: next });
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => void saveData(get().data), 300);
+    saveTimer = setTimeout(() => { void persist().catch(() => {}); }, 250);
   };
   const patch = (id: string, fn: (p: Project) => void) =>
     commit((d) => {
@@ -180,6 +199,24 @@ export const useStore = create<Store>((set, get) => {
   /** 팀 병렬 작업은 Claude 의 하위 에이전트 기능이라 다른 모델에서는 쓰지 않는다. */
   const teamOn = () => get().settings.team && get().settings.provider === 'claude';
   const staffOf = (p: Project, who: string) => (p.staff[who] ??= idle());
+
+  const office = createOffice({
+    get: () => ({ ...get(), claude: !!get().agents.claude?.installed }),
+    commit, persist, issue: uid, log: act,
+    parse: raw => parseMarkers(raw).text,
+    create: (request) => get().createSession({
+      sectionId: get().data.sections[0]?.id ?? '', newSectionName: get().data.sections.length ? undefined : '프로젝트',
+      title: titleFrom(request), prompt: '', folder: '', background: true,
+    }),
+    running: (add, id) => set(s => ({ running: add ? [...new Set([...s.running, id])] : s.running.filter(p => p !== id) })),
+    usage: u => {
+      commit(d => {
+        d.usage.inputTokens += u.inputTokens; d.usage.outputTokens += u.outputTokens; d.usage.cacheTokens += u.cacheTokens;
+        d.usage.costUsd += u.costUsd; d.usage.runs += 1;
+      });
+      set(s => ({ session: { tokens: s.session.tokens + u.inputTokens + u.outputTokens, costUsd: s.session.costUsd + u.costUsd, runs: s.session.runs + 1 } }));
+    },
+  });
 
   let opening: Promise<void> | undefined;
 
@@ -197,16 +234,20 @@ export const useStore = create<Store>((set, get) => {
     const [info, ...found] = await Promise.all([
       browserInfo().catch(() => ({ port: 0 })), ...PROVIDERS.map(p => agentStatus(p.id).catch(() => none)),
     ]);
+    const rejoin = data ? await office.recover(data) : [];
     set({
       data: data ?? get().data, ready: true, loadError: false,
       agents: Object.fromEntries(PROVIDERS.map((p, i) => [p.id, found[i]])), cdpPort: info.port,
     });
-    if (!data) commit(() => {}); // 저장 파일이 없다고 확인한 첫 실행이다.
+    if (!data || data.office) commit(() => {}); // Never rewrite unreadable data.
+    office.reattach(rejoin);
   }
 
   return {
     ready: false,
     loadError: false,
+    saveError: false,
+    retrySave: () => persist().catch(() => {}),
     data: emptyData(),
     view: 'home',
     activeId: null,
@@ -230,11 +271,19 @@ export const useStore = create<Store>((set, get) => {
     },
 
     goHome: () => set({ view: 'home' }),
+    goLibrary: () => set({ view: 'library' }),
+    submitOffice: office.submit,
+    resumeOffice: office.resume,
+    stopOffice: office.stop,
     startWork(ids) {
       commit((d) => void (d.today = ids));
       set({ view: 'work', activeId: ids[0] ?? null });
     },
-    openSession: (id) => set({ activeId: id }),
+    openSession: (id) => {
+      if (!get().data.projects.some(p => p.id === id)) return;
+      if (!get().data.today.includes(id)) commit(d => { d.today.push(id); });
+      set({ view: 'work', activeId: id });
+    },
     addSection(name) {
       const id = uid('sec');
       commit((d) => void d.sections.push({ id, name: name.trim() || '새 섹션' }));
@@ -285,8 +334,8 @@ export const useStore = create<Store>((set, get) => {
         d.projects.unshift(project);
         d.today.push(id);
       });
-      set({ view: 'work', activeId: id });
-      if (goal) void get().send(id, goal, { prompt: kickoffPrompt(goal, !!linked), resume: linked && n.continuePrev ? '__continue__' : undefined });
+      if (!n.background) set({ view: 'work', activeId: id });
+      if (goal && !n.background) void get().send(id, goal, { prompt: kickoffPrompt(goal, !!linked), resume: linked && n.continuePrev ? '__continue__' : undefined });
       return project;
     },
 
@@ -321,7 +370,8 @@ export const useStore = create<Store>((set, get) => {
       get().stop(id);
       commit((d) => { d.projects = d.projects.filter((p) => p.id !== id); d.today = d.today.filter((t) => t !== id); });
       if (get().activeId === id) set({ activeId: get().data.today[0] ?? null });
-      if (!get().data.today.length) set({ view: 'home' });
+      if (get().view === 'work' && !get().activeId) set({ view: 'home' });
+      office.pump();
     },
 
     async send(projectId, text, opts) {
@@ -410,11 +460,13 @@ export const useStore = create<Store>((set, get) => {
         controllers.delete(projectId);
         patch(projectId, (p) => { for (const s of Object.values(p.staff)) { s.status = 'idle'; s.task = ''; } });
         set({ running: get().running.filter((x) => x !== projectId) });
+        office.pump();
       }
     },
 
     stop(projectId) {
       controllers.get(projectId)?.abort();
+      office.stopProject(projectId);
     },
   };
 });

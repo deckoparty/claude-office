@@ -444,7 +444,7 @@ button { border-radius: 6px; }
   .sections { padding: 4px 24px 28px; gap: 12px; }
 }
 @media (width < 760px) {
-  .tb-left:has(button) .tb-brand, .ub-limits { display: none; }
+  .tb-left:has(> button[aria-label='처음 화면으로']) .tb-brand, .ub-limits { display: none; }
   .titlebar { height: 46px; padding-inline: 5px; }
   .titlebar:has(.tb-left button) { grid-template-columns: auto minmax(0,1fr) auto; }
   .tb-left, .tb-title { gap: 2px; }

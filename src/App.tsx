@@ -4,12 +4,14 @@ import { UsageBar } from './components/UsageBar';
 import { Chat } from './components/Chat';
 import { Progress } from './components/Progress';
 import { Home } from './components/Home';
+import { OfficeDesk } from './components/OfficeDesk';
+import { OfficeSearch } from './components/OfficeSearch';
 import { Settings, type ColorMode } from './components/Settings';
 import { NewSessionDialog } from './components/NewSession';
 import { Confirm, type Ask } from './components/Confirm';
 import { AskDialog } from './components/AskDialog';
 import { EditableText } from './components/EditableText';
-import { FolderIcon, IconButton, PlusIcon, TrashIcon } from './components/Icons';
+import { FolderIcon, HistoryIcon, IconButton, PlusIcon, SearchIcon, TrashIcon } from './components/Icons';
 import { Popover } from './components/Popover';
 import { TitleBar } from './components/TitleBar';
 import { inTauri, openPath } from './lib/bridge';
@@ -108,9 +110,12 @@ function OfficeRecovery({ retry }: { retry: () => Promise<void> }) {
 }
 
 export default function App() {
-  const { ready, loadError, init, data, running, view, activeId, goHome, openSession, deleteSession, renameSession, browserFocus, dismissAsk } = useStore();
+  const { ready, loadError, init, data, running, view, activeId, goHome, goLibrary, openSession, deleteSession, renameSession, browserFocus, dismissAsk } = useStore();
   const [newIn, setNewIn] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
+  const confirmedClose = useRef(false);
+  const closePrompt = useRef(false);
+  const [projectSearch, setProjectSearch] = useState<HTMLButtonElement | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [theme, setTheme] = useState<ColorMode>(restoreTheme);
   const lastShellFocus = useRef<HTMLElement | null>(null);
@@ -131,23 +136,52 @@ export default function App() {
     try { localStorage.setItem(themeKey, theme); } catch { /* Optional persistence. */ }
   }, [theme]);
   useEffect(() => { void init(); }, [init]);
-  useEffect(() => { setSessions(null); setMenu(null); setExpanded(false); }, [activeId, view, compact, phone]);
+  useEffect(() => {
+    if (!inTauri) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void import('@tauri-apps/api/window').then(async ({ getCurrentWindow }) => {
+      if (disposed) return;
+      const window = getCurrentWindow();
+      const off = await window.onCloseRequested(event => {
+        const state = useStore.getState();
+        if (confirmedClose.current || !state.ready) return;
+        event.preventDefault();
+        if (closePrompt.current) return;
+        const leave = async () => {
+          await useStore.getState().retrySave();
+          if (useStore.getState().saveError) { closePrompt.current = false; useStore.getState().goHome(); return; }
+          confirmedClose.current = true;
+          try { await window.close(); } catch { confirmedClose.current = false; }
+          finally { closePrompt.current = false; }
+        };
+        closePrompt.current = true;
+        if (!state.running.length) { void leave(); return; }
+        setAsk({ message: `실행 중인 작업 ${state.running.length}개가 있어요. 닫으면 멈추고, 다시 열었을 때 이어갈 수 있어요. 계속 실행하려면 이 창을 최소화하세요.`,
+          yes: '기록 저장 후 종료', no: '계속 작업', onYes: () => { void leave(); } });
+      });
+      if (disposed) off(); else unlisten = off;
+    }).catch(() => {});
+    return () => { disposed = true; unlisten?.(); };
+  }, []);
+
+  useEffect(() => { setSessions(null); setMenu(null); setExpanded(false); setProjectSearch(null); }, [activeId, view, compact, phone]);
   useEffect(() => { setExpanded(false); }, [browserFocus]);
 
   if (loadError) return <OfficeRecovery retry={init} />;
   if (!ready) return <div className="boot" role="status">Claude Office를 여는 중…</div>;
 
   const today = data.today.map((id) => data.projects.find((p) => p.id === id)).filter((p) => !!p);
-  const project = today.find((p) => p.id === activeId) ?? today[0];
+  const project = data.projects.find((p) => p.id === activeId);
   const sectionName = (id: string) => data.sections.find((s) => s.id === id)?.name ?? '';
   const inWork = view === 'work' && !!project;
   const docked = !compact && (rail ?? today.length > 1);
   const panelOpen = docked || !!sessions;
   // Do not interrupt a user dialog with an agent's information prompt.
-  const modal = ask ? 'confirm' : newIn ? 'new' : settings ? 'settings' : inWork && project.ask?.length ? 'information' : null;
-  const overlay = !!(modal || menu || sessions);
+  const modal = ask ? 'confirm' : newIn !== null ? 'new' : settings ? 'settings' : inWork && project.ask?.length ? 'information' : null;
+  const overlay = !!(modal || menu || sessions || projectSearch);
   const closeModal = () => {
-    if (modal === 'confirm') setAsk(null);
+    if (modal === 'confirm') { setAsk(null); closePrompt.current = false; }
     if (modal === 'new') setNewIn(null);
     if (modal === 'settings') setSettings(false);
     if (modal === 'information' && project) dismissAsk(project.id);
@@ -174,9 +208,15 @@ export default function App() {
     }}>
       <div className="shell-context" inert={modal ? true : undefined}>
         <TitleBar
-          onBack={inWork ? goHome : undefined}
-          onSettings={() => { setSessions(null); setMenu(null); setSettings(true); }}
-          navigation={inWork && <>
+          onBack={view !== 'home' ? goHome : undefined}
+          onSettings={() => { setSessions(null); setMenu(null); setProjectSearch(null); setSettings(true); }}
+          navigation={view === 'home' ? <>
+            <IconButton label="세션 기록" onClick={goLibrary}><HistoryIcon /></IconButton>
+            <button type="button" className="iconbtn" aria-label="프로젝트 검색" title="프로젝트 검색" aria-expanded={!!projectSearch}
+              onClick={e => setProjectSearch(projectSearch ? null : e.currentTarget)}><SearchIcon /></button>
+            {projectSearch && <OfficeSearch anchor={projectSearch} projects={data.projects} close={() => setProjectSearch(null)}
+              open={id => { setProjectSearch(null); openSession(id); }} />}
+          </> : inWork && <>
             <button className="iconbtn" type="button" title="세션 목록" aria-label="세션 목록" aria-expanded={panelOpen} aria-controls={panelOpen ? 'work-sessions' : undefined}
               onClick={e => { setMenu(null); if (compact) setSessions(sessions ? null : e.currentTarget); else setRail(!docked); }}>
               <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
@@ -208,6 +248,7 @@ export default function App() {
           </>}
         />
 
+        <OfficeDesk hidden={view !== 'home'} overlay={overlay} onLibrary={goLibrary} onNew={() => setNewIn(data.sections[0]?.id ?? '')} />
         {inWork ? (
           <div className={`app${docked ? ' with-rail' : ''}${phone ? chatOpen ? ' chat-expanded' : ' chat-docked' : ''}`}>
             {docked && sessionList}
@@ -216,9 +257,7 @@ export default function App() {
             </main>
             <Chat project={project} expanded={chatOpen} onExpand={phone ? () => setExpanded(!expanded) : undefined} />
           </div>
-        ) : (
-          <Home onNew={setNewIn} onAsk={setAsk} />
-        )}
+        ) : view === 'library' ? <Home onNew={setNewIn} onAsk={setAsk} /> : null}
 
         <UsageBar />
       </div>
@@ -226,7 +265,7 @@ export default function App() {
         {modal === 'settings' && <Settings close={closeModal} theme={theme} setTheme={setTheme} />}
         {modal === 'information' && project && <AskDialog key={`${project.id}:${project.ask?.map(f => f.label).join('|')}`} project={project} />}
         {modal === 'confirm' && ask && <Confirm ask={ask} close={closeModal} />}
-        {modal === 'new' && newIn && <NewSessionDialog sectionId={newIn} close={closeModal} />}
+        {modal === 'new' && newIn !== null && <NewSessionDialog sectionId={newIn} close={closeModal} />}
       </ModalScope>}
     </div>
   );

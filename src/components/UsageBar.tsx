@@ -27,6 +27,9 @@ export function UsageBar() {
     return () => clearInterval(t);
   }, []);
   const busy = data.projects.filter((p) => running.includes(p.id));
+  const held = data.office?.flatMap(t => t.runs).filter(r => r.state === 'review').length ?? 0;
+  const working = busy.length ? busy.length + '개 작업 중' : '';
+  const status = [working, held ? held + '개 검토 대기' : ''].filter(Boolean).join(' · ');
   const total = data.usage.inputTokens + data.usage.outputTokens;
   const limits = settings.provider === 'claude' ? Object.values(rateLimits) : [];
 
@@ -34,10 +37,10 @@ export function UsageBar() {
     <footer className={`usagebar ${busy.length ? 'busy' : ''}`} role="status" aria-live="polite">
       <div className="ub-state">
         <i className="ub-dot" />
-        {busy.length ? <b>작업 중 · {busy.map((p) => p.name).join(', ')}</b> : <span>{!inTauri ? '브라우저 미리보기' : me && !me.installed ? `${name} 없음` : `${name} 대기 중`}</span>}
+        {status ? <b title={busy.map((p) => p.name).join(', ')}>{status}</b>
+          : <span>{!inTauri ? '브라우저 미리보기' : me && !me.installed ? `${name} 연결 필요` : `${name} 연결됨`}</span>}
       </div>
       <div className="ub-limits">
-        {limits.length === 0 && <span className="ub-dim">{settings.provider === 'claude' ? '한도 정보는 첫 실행 뒤에 표시됩니다' : `${name} 는 한도를 표시하지 않습니다`}</span>}
         {limits.map((l) => {
           const pct = Math.round((l.utilization ?? 0) * 100);
           return (

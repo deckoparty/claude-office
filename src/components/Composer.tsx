@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ClipIcon, CloseIcon } from './Icons';
 import './Composer.css';
 
@@ -6,6 +6,10 @@ export interface Attachment { id: string; file: File }
 
 interface ComposerProps {
   stopping?: boolean;
+  /** In the main conversation other workers may run while you assign a new task. */
+  pendingWork?: boolean;
+  placeholder?: string;
+  scopeControl?: ReactNode;
   progress?: string;
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
   value: string;
@@ -32,7 +36,7 @@ function Thumbnail({ file }: { file: File }) {
 }
 
 export function Composer({
-  value, onChange, provider, active, stopping, progress, fieldRef, sending, attachments, onFiles, onRemove, onSend, onStop,
+  value, onChange, provider, active, stopping, progress, fieldRef, sending, attachments, onFiles, onRemove, onSend, onStop, pendingWork, placeholder, scopeControl,
 }: ComposerProps) {
   const picker = useRef<HTMLInputElement>(null);
   const ownField = useRef<HTMLTextAreaElement>(null);
@@ -40,8 +44,8 @@ export function Composer({
   const busy = active || sending;
   const canSend = !busy && (!!value.trim() || !!attachments.length);
   return (
-    <div className="composer" data-running={busy || undefined}>
-      {busy && (
+    <div className="composer" data-running={busy || pendingWork || undefined}>
+      {(busy || pendingWork) && (
         <svg className="composer-edge" aria-hidden="true" fill="none">
           <rect width="100%" height="100%" pathLength="100" />
         </svg>
@@ -63,7 +67,7 @@ export function Composer({
         aria-label="메시지"
         readOnly={sending}
         value={value}
-        placeholder={active ? '다음 요청을 적어 두세요' : '어떤 작업을 맡길까요?'}
+        placeholder={placeholder ?? (active ? '다음 요청을 적어 두세요' : '어떤 작업을 맡길까요?')}
         onChange={(e) => onChange(e.target.value)}
         onPaste={(e) => {
           const files = [...e.clipboardData.files];
@@ -84,6 +88,7 @@ export function Composer({
         <button type="button" className="iconbtn" title="파일이나 그림 올리기" aria-label="파일이나 그림 올리기" disabled={sending} onClick={() => picker.current?.click()}>
           <ClipIcon />
         </button>
+        {scopeControl}
         <span className="composer-state" role="status">{provider}{sending ? ' · 첨부 중' : stopping ? ' · 중지 중' : active ? ' · ' + (progress ?? '작업 중') : ''}</span>
         {!busy && <span className="composer-hint">Shift + Enter 줄바꿈</span>}
         {active ? (
