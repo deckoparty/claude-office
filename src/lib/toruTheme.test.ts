@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { colorChoices, colorFor, SHAPES } from './persona';
 import { contrast } from './pulseColor';
+import { GRAPHITE } from './themeSurfaces';
 import { TORU_SURFACES, toruAccent } from './toruTheme';
 
 describe('Toru personal motif colors', () => {
@@ -14,11 +15,19 @@ describe('Toru personal motif colors', () => {
     }
   });
 
-  it('keeps the approved graphite surfaces and three representative agent pigments', () => {
-    expect(TORU_SURFACES.dark).toEqual(['#1f1d1b', '#322d28', '#171614', '#292622']);
+  it('uses neutral black surfaces and preserves three representative agent pigments', () => {
+    expect(TORU_SURFACES.dark).toEqual(['#151515', '#232323', '#101010', '#1d1d1d']);
     expect(toruAccent({ shape: 'drop', color: 'original' }, 'dark').solid).toBe('#76c2b3');
     expect(toruAccent({ shape: 'drop', color: 'coral' }, 'dark').solid).toBe('#ee9c7b');
     expect(toruAccent({ shape: 'drop', color: 'lilac' }, 'dark').solid).toBe('#c3b4db');
+  });
+
+  it('keeps primary, secondary and faint text readable on dark surfaces', () => {
+    for (const role of ['text', 'dim', 'faint'] as const) {
+      for (const surface of [...TORU_SURFACES.dark, '#2d2d2d']) {
+        expect(contrast(GRAPHITE[role], surface)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 
   it('treats the default mascot pigment as a reference, not a literal UI color', () => {
