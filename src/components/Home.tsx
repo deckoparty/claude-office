@@ -1,8 +1,7 @@
 import { SettingTick } from './SettingControls';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { useStore } from '../store';
-import { CloseIcon, FolderIcon, IconButton, PlusIcon, TrashIcon } from './Icons';
-import { SessionForm } from './NewSession';
+import { CloseIcon, FolderIcon, IconButton, PlusIcon, SearchIcon, SpaceListIcon, TrashIcon } from './Icons';
 import { ProjectMark } from './ProjectMark';
 import { Popover } from './Popover';
 import { Select } from './Select';
@@ -74,13 +73,23 @@ function NameField({ name, submit, cancel }: { name: string; submit: (value: str
   </form>;
 }
 
-export function Home({ onNew, onAsk }: { onNew: (sectionId: string) => void; onAsk: (a: Ask) => void }) {
-  const { data, running, startWork, addSection, renameSection, deleteSection, moveSession, renameSession, deleteSession } = useStore();
-  const [picked, setPicked] = useState<string[]>(data.today);
+interface Props {
+  hidden?: boolean;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+  searchRef?: RefObject<HTMLInputElement | null>;
+  onNew: (sectionId: string) => void;
+  onAsk: (a: Ask) => void;
+}
+
+export function Home({ hidden, headingRef, searchRef, onNew, onAsk }: Props) {
+  const { data, running, openSession, startWork, addSection, renameSection, deleteSection, moveSession, renameSession, deleteSession } = useStore();
+  const [picked, setPicked] = useState<string[]>([]);
+  const [selecting, setSelecting] = useState(false);
   const [editing, edit] = useState<string | null>(null);
   const [scope, setScope] = useState('');
   const [query, setQuery] = useState('');
   const [manage, setManage] = useState(false);
+  useEffect(() => { if (hidden) { setManage(false); edit(null); } }, [hidden]);
   const group = data.sections.find(s => s.id === scope);
   const available = new Set(data.projects.map(p => p.id));
   const ids = picked.filter(id => available.has(id));
@@ -92,6 +101,8 @@ export function Home({ onNew, onAsk }: { onNew: (sectionId: string) => void; onA
   const n = current.filter(p => chosenIds.has(p.id)).length;
   const select = (id: string) => { setScope(id); setQuery(''); edit(null); };
   const groups = [{ id: '', name: '모든 스페이스' }, ...data.sections];
+  const section = group?.id ?? data.sections[0]?.id ?? '';
+  const toggleSelection = () => { setSelecting(!selecting); setPicked([]); };
 
   const empty = !data.projects.length;
   const welcome = empty && !manage;
@@ -105,16 +116,23 @@ export function Home({ onNew, onAsk }: { onNew: (sectionId: string) => void; onA
     yes: '삭제', onYes: () => { deleteSection(g.id); if (scope === g.id) select(''); },
   });
   return (
-    <main className={welcome ? 'office-home is-empty' : 'office-home'}>
-      {empty && <div className="desk-welcome" hidden={manage}>
-        <SessionForm sectionId={group?.id || data.sections[0]?.id || ''}
-          onSectionChange={select} onManage={data.sections.length ? () => setManage(true) : undefined} />
-      </div>}
-      {!welcome && <div className={manage ? 'home-board manage-only' : 'home-board'}>
+    <main className="office-home" hidden={hidden} aria-labelledby="spaces-heading" id="space-library">
+      {welcome ? <div className="home-board desk-zero">
         <header className="desk-head">
-          <h1>{manage ? '섹션 관리' : '작업실'}</h1>
-          {manage ? <button onClick={() => { edit(null); setManage(false); }}>돌아가기</button>
-            : <button className="primary" onClick={() => onNew(group?.id || data.sections[0]?.id)}><PlusIcon />새 스페이스</button>}
+          <h1 ref={headingRef} tabIndex={-1} id="spaces-heading">스페이스 목록</h1>
+          {!!data.sections.length && <button className="desk-quiet" onClick={() => setManage(true)}>섹션 관리</button>}
+        </header>
+        <section className="desk-blank" aria-labelledby="space-empty-heading">
+          <span className="desk-empty-mark"><SpaceListIcon /></span>
+          <h2 id="space-empty-heading">아직 스페이스가 없어요</h2>
+          <p>작업별로 대화와 파일을 한곳에 모아두세요.</p>
+          <button type="button" className="primary" onClick={() => onNew(section)}><PlusIcon />새 스페이스</button>
+        </section>
+      </div> : <div className={manage ? 'home-board manage-only' : 'home-board'}>
+        <header className="desk-head">
+          <h1 ref={headingRef} tabIndex={-1} id="spaces-heading">{manage ? '섹션 관리' : '스페이스 목록'}</h1>
+          {manage ? <button className="desk-quiet" onClick={() => { edit(null); setManage(false); }}>목록으로</button>
+            : <button className="primary" onClick={() => onNew(section)}><PlusIcon />새 스페이스</button>}
         </header>
         {!manage && <div className="desk-scope">
           <Select value={scope} options={groups.map(g => ({ value: g.id, label: g.name + ' (' + size(g.id) + ')' }))}
@@ -137,35 +155,39 @@ export function Home({ onNew, onAsk }: { onNew: (sectionId: string) => void; onA
             : <button className="desk-add" onClick={() => edit('add')}><PlusIcon />섹션 추가</button>}
         </nav>
         {!manage && <section className="desk-main" aria-label="스페이스 목록">
-            <div className="desk-filter">
-              <label>
-                <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                  <circle cx="8.5" cy="8.5" r="5.8" /><path d="m13 13 4.5 4.5" strokeLinecap="round" />
-                </svg>
-                <input aria-label="스페이스 검색" placeholder="스페이스 검색" value={query} onChange={e => setQuery(e.target.value)}
-                  onKeyDown={e => { if (!e.nativeEvent.isComposing && e.key === 'Escape') setQuery(''); }} />
-              </label>
-              {query && <IconButton label="검색 지우기" onClick={() => setQuery('')}><CloseIcon /></IconButton>}
+            <div className="desk-tools">
+              <div className="desk-filter">
+                <label>
+                  <SearchIcon />
+                  <input ref={searchRef} type="search" aria-label="스페이스 검색" aria-keyshortcuts="Meta+k Control+k"
+                    placeholder="스페이스 검색" value={query} onChange={e => setQuery(e.target.value)}
+                    onKeyDown={e => { if (!e.nativeEvent.isComposing && e.key === 'Escape') setQuery(''); }} />
+                </label>
+                {query && <IconButton label="검색 지우기" onClick={() => { setQuery(''); searchRef?.current?.focus(); }}><CloseIcon /></IconButton>}
+              </div>
+              {current.length > 0 || selecting ? <button type="button" className="desk-quiet" aria-pressed={selecting}
+                onClick={toggleSelection}>{selecting ? '선택 끝내기' : '선택'}</button> : null}
             </div>
-            <div className="desk-selection">
+            {selecting && <div className="desk-selection">
               <label className="desk-check"><input className="setting-native-input" type="checkbox" aria-label="표시된 스페이스 모두 선택" disabled={!current.length}
                 checked={!!current.length && n === current.length} ref={el => { if (el) el.indeterminate = n > 0 && n < current.length; }}
                 onChange={() => setPicked(chooseScope(ids, current))} /><span aria-hidden="true"><SettingTick /></span></label>
-              {ids.length ? <>
-                <button className="desk-clear" onClick={() => setPicked([])}>선택 해제</button>
-                <button className="desk-open" onClick={() => startWork(ids)}>선택한 {ids.length}개 열기</button>
-              </> : <small>최근 작업순</small>}
-            </div>
+              <small role="status">{ids.length ? '선택 ' + ids.length + '개' : '모두 선택'}</small>
+              {ids.length > 0 && <>
+                <button className="desk-clear" onClick={() => setPicked([])}>해제</button>
+                <button className="desk-open" onClick={() => { startWork(ids); toggleSelection(); }}>선택한 스페이스 열기</button>
+              </>}
+            </div>}
             <ul className="desk-list">
               {current.map(p => {
                 const active = running.includes(p.id), pending = !!p.ask?.length;
                 const state = pending ? '입력 필요' : active ? '작업 중' : p.activity.at(-1)?.kind === 'error' ? '중단됨' : '';
-                const chosen = chosenIds.has(p.id);
+                const chosen = selecting && chosenIds.has(p.id);
                 return <li key={p.id} data-picked={chosen || undefined}>
-                  <label className="desk-check"><input className="setting-native-input" type="checkbox" aria-label={p.name + ' 선택'} checked={chosen}
-                    onChange={() => setPicked(chooseScope(ids, [p]))} /><span aria-hidden="true"><SettingTick /></span></label>
+                  {selecting && <label className="desk-check"><input className="setting-native-input" type="checkbox" aria-label={p.name + ' 선택'} checked={chosen}
+                    onChange={() => setPicked(chooseScope(ids, [p]))} /><span aria-hidden="true"><SettingTick /></span></label>}
                   {editing === p.id ? <NameField name={p.name} submit={v => { renameSession(p.id, v); edit(null); }} cancel={() => edit(null)} /> : <>
-                    <button className="desk-session" onClick={() => startWork([p.id, ...ids.filter(id => id !== p.id)])}>
+                    <button className="desk-session" onClick={() => { if (selecting) setPicked(chooseScope(ids, [p])); else openSession(p.id); }}>
                       <ProjectMark space={p} size={29} /><span className="desk-title">{p.name}</span>
                       <span className="desk-detail">
                         {state && <span data-state={active && !pending ? 'live' : 'attention'}>{state}</span>}
@@ -173,8 +195,8 @@ export function Home({ onNew, onAsk }: { onNew: (sectionId: string) => void; onA
                       </span>
                       <Stamp project={p} />
                     </button>
-                    <GroupMenu name={p.name} onRename={() => edit(p.id)} onDelete={() => removeSession(p)}
-                      sections={data.sections.filter(s => s.id !== p.sectionId)} move={v => moveSession(p.id, v)} />
+                    {!selecting && <GroupMenu name={p.name} onRename={() => edit(p.id)} onDelete={() => removeSession(p)}
+                      sections={data.sections.filter(s => s.id !== p.sectionId)} move={v => moveSession(p.id, v)} />}
                   </>}
                 </li>;
               })}

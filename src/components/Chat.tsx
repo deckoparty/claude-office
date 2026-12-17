@@ -5,7 +5,7 @@ import type { Project, SavedChat } from '../types';
 import { providerName } from '../lib/settings';
 import { saveAttachment } from '../lib/bridge';
 import { Answer } from './Answer';
-import { ChevronIcon, ClipIcon, CloseIcon, ListIcon, PlusIcon, TrashIcon } from './Icons';
+import { ChevronIcon, ClipIcon, CloseIcon, HistoryIcon, PlusIcon, TrashIcon } from './Icons';
 import { Composer, type Attachment } from './Composer';
 import { Confirm } from './Confirm';
 import { Popover } from './Popover';
@@ -176,7 +176,7 @@ function Conversation({ project, expanded, onExpand }: ChatProps) {
         ) : <b>대화</b>}
         <span className="panetools">
           <button ref={listBtn} className="iconbtn" aria-label={`대화 목록 (${count})`} aria-expanded={list} title="대화 목록"
-            disabled={sending} onClick={() => setList(v => !v)}><ListIcon /></button>
+            disabled={sending} onClick={() => setList(v => !v)}><HistoryIcon /></button>
           <button className="iconbtn" aria-label="새 대화" title={busy ? '작업이 끝나면 새 대화를 열 수 있어요' : '새 대화'}
             disabled={empty || busy} onClick={() => { newChat(project.id); field.current?.focus(); }}><PlusIcon /></button>
         </span>

@@ -14,7 +14,7 @@ import { NewSessionDialog } from './components/NewSession';
 import { Confirm, type Ask } from './components/Confirm';
 import { AskDialog } from './components/AskDialog';
 import { EditableText } from './components/EditableText';
-import { FolderIcon, HistoryIcon, IconButton, PlusIcon, SearchIcon, TrashIcon } from './components/Icons';
+import { FolderIcon, IconButton, PlusIcon, SearchIcon, SpaceListIcon, TrashIcon } from './components/Icons';
 import { Popover } from './components/Popover';
 import { TitleBar } from './components/TitleBar';
 import { inTauri, openPath } from './lib/bridge';
@@ -62,7 +62,7 @@ function ModalScope({ children, close, restore }: { children: ReactNode; close: 
       queueMicrotask(() => {
         if (document.querySelector('.shell-modal')) return;
         if (restore?.isConnected && restore.getClientRects().length) restore.focus();
-        else document.querySelector<HTMLElement>('.titlebar button')?.focus();
+        else (document.querySelector<HTMLElement>('.tb-title h1') ?? document.querySelector<HTMLElement>('.titlebar button'))?.focus();
       });
     };
   }, [restore]);
@@ -113,9 +113,13 @@ function OfficeRecovery({ retry }: { retry: () => Promise<void> }) {
 }
 
 export default function App() {
-  const { ready, loadError, init, data, running, view, activeId, goHome, goLibrary, openSession, deleteSession, renameSession, browserFocus, dismissAsk } = useStore();
+  const { ready, loadError, init, data, running, view, workFrom, activeId, goHome, goLibrary, openSession, deleteSession, renameSession, browserFocus, dismissAsk } = useStore();
   const [usageOverlay, setUsageOverlay] = useState(false);
-  const [newIn, setNewIn] = useState<string | null>(null);
+  const [newSpace, setNewSpace] = useState<{ section: string; target?: 'folder' } | null>(null);
+  const startNew = (section: string, target?: 'folder') => setNewSpace({ section, target });
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const librarySearch = useRef<HTMLInputElement>(null);
+  const libraryHeading = useRef<HTMLHeadingElement>(null);
   const [settings, setSettings] = useState<SettingsTab | null>(null);
   const confirmedClose = useRef(false);
   const closePrompt = useRef(false);
@@ -173,6 +177,26 @@ export default function App() {
 
   useEffect(() => { setSessions(null); setMenu(null); setExpanded(false); setProjectSearch(null); }, [activeId, view, compact, phone]);
   useEffect(() => { setExpanded(false); }, [browserFocus]);
+  useLayoutEffect(() => {
+    if (view === 'library') libraryHeading.current?.focus({ preventScroll: true });
+  }, [view]);
+  useEffect(() => {
+    const search = (e: KeyboardEvent) => {
+      if (!ready || e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.altKey || e.shiftKey
+        || (!e.metaKey && !e.ctrlKey) || e.key.toLowerCase() !== 'k' || document.querySelector('.shell-modal')) return;
+      if (view === 'library') {
+        e.preventDefault();
+        (librarySearch.current ?? libraryHeading.current)?.focus();
+      } else if (searchButton.current) {
+        e.preventDefault();
+        setMenu(null); setSessions(null);
+        setProjectSearch(searchButton.current);
+        searchButton.current.parentElement?.querySelector<HTMLInputElement>('.office-project-picker input')?.focus();
+      }
+    };
+    document.addEventListener('keydown', search);
+    return () => document.removeEventListener('keydown', search);
+  }, [ready, view]);
 
   if (loadError) return <OfficeRecovery retry={init} />;
   if (!ready) return <div className="boot" role="status">{APP_NAME}를 여는 중…</div>;
@@ -184,18 +208,19 @@ export default function App() {
   const docked = !compact && (rail ?? today.length > 1);
   const panelOpen = docked || !!sessions;
   // Do not interrupt a user dialog with an agent's information prompt.
-  const modal = ask ? 'confirm' : newIn !== null ? 'new' : settings ? 'settings' : inWork && project.ask?.length ? 'information' : null;
+  const modal = ask ? 'confirm' : newSpace !== null ? 'new' : settings ? 'settings' : inWork && project.ask?.length ? 'information' : null;
+  const backToList = inWork && workFrom === 'library';
   const overlay = !!(modal || menu || sessions || projectSearch || usageOverlay);
   const closeModal = () => {
     if (modal === 'confirm') { setAsk(null); closePrompt.current = false; }
-    if (modal === 'new') setNewIn(null);
+    if (modal === 'new') setNewSpace(null);
     if (modal === 'settings') setSettings(null);
     if (modal === 'information' && project) dismissAsk(project.id);
   };
   const sessionList = inWork && (
     <aside className="sidebar" id="work-sessions" aria-label="오늘 작업">
       <div className="grouphead"><span>오늘 작업</span>
-        <IconButton label="새 스페이스" onClick={() => { setSessions(null); setNewIn(project.sectionId); }}><PlusIcon /></IconButton>
+        <IconButton label="새 스페이스" onClick={() => { setSessions(null); startNew(project.sectionId); }}><PlusIcon /></IconButton>
       </div>
       <div className="groups">
         {today.map((p) => (
@@ -215,23 +240,30 @@ export default function App() {
       <SpaceBrandRuntime />
       <div className="shell-context" inert={modal ? true : undefined}>
         <TitleBar onUsageOverlay={setUsageOverlay}
-          onBack={view !== 'home' ? goHome : undefined}
+          onBack={view !== 'home' ? backToList ? goLibrary : goHome : undefined}
+          backTo={backToList ? '스페이스 목록' : '대화'}
           onSettings={() => { setSessions(null); setMenu(null); setProjectSearch(null); setSettings('general'); }}
-          navigation={view === 'home' ? <>
-            <IconButton label="스페이스 기록" onClick={goLibrary}><HistoryIcon /></IconButton>
-            <button type="button" className="iconbtn" aria-label="스페이스 검색" title="스페이스 검색" aria-expanded={!!projectSearch}
-              onClick={e => setProjectSearch(projectSearch ? null : e.currentTarget)}><SearchIcon /></button>
+          navigation={<>
+            {view === 'home' && <button type="button" className="tb-nav tb-spaces" onClick={goLibrary}>
+              <SpaceListIcon /><span>스페이스 목록</span>
+            </button>}
+            {inWork && <>
+              <button className="iconbtn" type="button" title="오늘 작업 목록" aria-label="오늘 작업 목록" aria-expanded={panelOpen}
+                aria-controls={panelOpen ? 'work-sessions' : undefined}
+                onClick={e => { setMenu(null); setProjectSearch(null); if (compact) setSessions(sessions ? null : e.currentTarget); else setRail(!docked); }}>
+                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                  <rect x="2" y="3" width="16" height="14" rx="2.5" /><path d="M8 3v14" />
+                </svg>
+              </button>
+              {sessions && <Popover anchor={sessions} focusWithin onClose={() => setSessions(null)}>{sessionList}</Popover>}
+              {!panelOpen && <IconButton label="새 스페이스" onClick={() => startNew(project.sectionId)}><PlusIcon /></IconButton>}
+            </>}
+            {view !== 'library' && <button ref={searchButton} type="button" className="iconbtn" aria-label="스페이스 검색" title="스페이스 검색"
+              aria-keyshortcuts="Meta+k Control+k" aria-expanded={!!projectSearch}
+              onClick={e => { setMenu(null); setSessions(null); setProjectSearch(projectSearch ? null : e.currentTarget); }}><SearchIcon /></button>}
             {projectSearch && <OfficeSearch anchor={projectSearch} projects={data.projects} close={() => setProjectSearch(null)}
+              onNew={() => { projectSearch.focus(); setProjectSearch(null); startNew(data.sections[0]?.id ?? ''); }}
               open={id => { setProjectSearch(null); openSession(id); }} />}
-          </> : inWork && <>
-            <button className="iconbtn" type="button" title="스페이스 목록" aria-label="스페이스 목록" aria-expanded={panelOpen} aria-controls={panelOpen ? 'work-sessions' : undefined}
-              onClick={e => { setMenu(null); if (compact) setSessions(sessions ? null : e.currentTarget); else setRail(!docked); }}>
-              <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                <rect x="2" y="3" width="16" height="14" rx="2.5" /><path d="M8 3v14" />
-              </svg>
-            </button>
-            {sessions && <Popover anchor={sessions} focusWithin onClose={() => setSessions(null)}>{sessionList}</Popover>}
-            {!panelOpen && <IconButton label="새 스페이스" onClick={() => setNewIn(project.sectionId)}><PlusIcon /></IconButton>}
           </>}
           title={inWork && <>
             <span className="tb-section">{sectionName(project.sectionId)}</span>
@@ -256,7 +288,8 @@ export default function App() {
           </>}
         />
 
-        <OfficeDesk hidden={view !== 'home'} overlay={overlay} onLibrary={goLibrary} onPersona={() => setSettings('agent')} onEngines={() => setSettings('engines')} onNew={() => setNewIn(data.sections[0]?.id ?? '')} />
+        <OfficeDesk hidden={view !== 'home'} overlay={overlay} onLibrary={goLibrary} onPersona={() => setSettings('agent')} onEngines={() => setSettings('engines')} onNew={() => startNew(data.sections[0]?.id ?? '', 'folder')} />
+        <Home hidden={view !== 'library'} headingRef={libraryHeading} searchRef={librarySearch} onNew={startNew} onAsk={setAsk} />
         {inWork ? (
           <div className={`app${docked ? ' with-rail' : ''}${phone ? chatOpen ? ' chat-expanded' : ' chat-docked' : ''}`}>
             {docked && sessionList}
@@ -265,7 +298,7 @@ export default function App() {
             </main>
             <Chat project={project} expanded={chatOpen} onExpand={phone ? () => setExpanded(!expanded) : undefined} />
           </div>
-        ) : view === 'library' ? <Home onNew={setNewIn} onAsk={setAsk} /> : null}
+        ) : null}
 
         <UsageBar />
       </div>
@@ -273,7 +306,7 @@ export default function App() {
         {modal === 'settings' && settings && <Settings close={closeModal} theme={theme} setTheme={setTheme} initial={settings} />}
         {modal === 'information' && project && <AskDialog key={`${project.id}:${project.ask?.map(f => f.label).join('|')}`} project={project} />}
         {modal === 'confirm' && ask && <Confirm ask={ask} close={closeModal} />}
-        {modal === 'new' && newIn !== null && <NewSessionDialog sectionId={newIn} close={closeModal} />}
+        {modal === 'new' && newSpace && <NewSessionDialog sectionId={newSpace.section} focusTarget={newSpace.target} close={closeModal} />}
       </ModalScope>}
     </div>
   );

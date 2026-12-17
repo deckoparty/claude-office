@@ -1,11 +1,5 @@
 .office-home { min-height: 0; overflow: auto; padding: clamp(18px, 6dvh, 62px) clamp(18px, 6vw, 76px) 40px; }
-.office-home.is-empty { display: flex; flex-direction: column; }
-.desk-welcome { width: min(100%, 628px); margin: auto; position: relative; }
-.desk-welcome .desk-manage {
-  display: flex; align-items: center; gap: 6px; border: 0; background: transparent; font-size: 13px;
-  color: var(--dim); margin: 0 auto 0 -7px; padding: 7px;
-}
-.desk-welcome .desk-manage:hover { color: var(--text); background: var(--sunk); }
+.office-home[hidden] { display: none; }
 .home-board {
   width: min(100%, 960px); margin: auto;
   display: grid; grid-template-columns: minmax(170px, 22%) minmax(0, 1fr);
@@ -13,8 +7,27 @@
 }
 .desk-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
 .desk-head h1 { margin: 0; font-size: 29px; letter-spacing: -.04em; }
-.desk-head .primary, .desk-none button { display: flex; align-items: center; gap: 6px; min-height: 38px; }
-.desk-head .primary { padding: 7px 15px 7px 12px; }
+.desk-head .primary, .desk-blank .primary, .desk-none button { display: flex; align-items: center; gap: 6px; min-height: 38px; }
+.desk-head .primary, .desk-blank .primary { padding: 7px 15px 7px 12px; }
+.desk-head h1:focus { outline: none; }
+.desk-quiet {
+  min-height: 38px; padding: 7px 10px; border: 0; color: var(--dim);
+  background: transparent; font-size: 13px; font-weight: 560;
+}
+.desk-quiet:is(:hover, [aria-pressed=true]) { color: var(--text); background: var(--user); }
+.desk-blank {
+  grid-column: 1 / -1; text-align: center; display: grid; justify-items: center;
+  padding: clamp(34px, 12dvh, 104px) 0 24px;
+}
+.desk-empty-mark {
+  display: grid; place-items: center; width: 54px; height: 54px; border-radius: 15px;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--hair));
+}
+:root[data-theme=dark] .desk-empty-mark { color: var(--accent-soft); }
+.desk-empty-mark svg { width: 26px; height: 26px; }
+.desk-blank h2 { margin: 15px 0 4px; font-size: clamp(20px, 3vw, 24px); letter-spacing: -.04em; }
+.desk-blank p { margin: 0 0 20px; color: var(--dim); font-size: 14px; }
 .desk-scope { display: none; }
 .desk-groups, .desk-main { min-width: 0; }
 .desk-groups { display: grid; gap: 3px; align-content: start; grid-template-columns: minmax(0,1fr); }
@@ -30,16 +43,17 @@
 .home-board:not(.manage-only) .desk-group:first-child { margin-bottom: 7px; }
 .home-board:not(.manage-only) .desk-group:first-child .desk-choose { padding-inline-end: 40px; }
 .desk-add { margin-top: 5px; font-size: 13px; color: var(--dim); }
+.desk-tools { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; margin-bottom: 12px; }
 .desk-filter { display: flex; align-items: center; border-radius: 7px; height: 38px; background: var(--raise); border: 1px solid var(--hair); padding: 0 4px 0 11px; }
 .desk-filter:focus-within { border-color: var(--hair-2); box-shadow: 0 0 0 1px var(--hair-2); }
 .desk-filter label { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; color: var(--dim); }
 .desk-filter input { flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: var(--text); }
 .desk-filter input::placeholder { color: var(--faint); }
-.desk-selection { display: flex; min-height: 48px; align-items: center; color: var(--dim); margin-top: 8px; gap: 4px; }
+.desk-selection { display: flex; min-height: 44px; align-items: center; color: var(--dim); gap: 4px; margin: -7px 0 5px; }
 .desk-selection > label, .desk-list li > label { display: grid; place-items: center; width: 40px; min-height: 40px; flex: none; cursor: pointer; }
 .desk-selection > small { font-size: 12px; }
 .desk-selection > button { font-size: 13px; border: none; padding: 6px 9px; }
-.desk-selection .desk-clear { background: transparent; color: var(--dim); margin-left: -8px; }
+.desk-selection .desk-clear { background: transparent; color: var(--dim); margin-left: 1px; }
 .desk-selection .desk-clear:hover { background: var(--sunk); }
 .desk-selection .desk-open { margin-left: auto; background: var(--user); color: var(--text); font-weight: 600; }
 .desk-selection .desk-open:hover { background: var(--hair-2); }
@@ -49,10 +63,11 @@
 .desk-list li:hover { background: var(--sunk); }
 .desk-list li[data-picked] { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .desk-list .desk-session {
-  flex: 1; min-width: 0; border: 0; border-radius: 0; background: transparent; padding: 11px 5px 11px 0;
+  flex: 1; min-width: 0; border: 0; border-radius: 0; background: transparent; padding: 11px 5px 11px 8px;
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 3px 10px; text-align: left;
   white-space: normal; overflow-wrap: anywhere;
 }
+.desk-list li:has(> .desk-check) .desk-session { padding-inline-start: 0; }
 .desk-session > .office-project-mark { grid-area: 1 / 1 / 3; }
 .desk-title { grid-column: 2; font-size: 15px; font-weight: 580; line-height: 1.35; }
 .desk-session:hover .desk-title { text-decoration: underline; text-underline-offset: 3px; }
@@ -80,16 +95,14 @@
   .desk-scope button:not(.select) { border: none; background: transparent; color: var(--dim); }
   .desk-scope button:not(.select):hover { background: var(--sunk); }
   .desk-groups .desk-name { min-width: 212px; }
-  .desk-filter { height: 42px; }
+  .desk-filter { height: 44px; }
+  .desk-tools .desk-quiet, .desk-blank .primary, .desk-head .primary { min-height: 44px; }
   .desk-name input, .desk-filter input { font-size: 16px; }
   .desk-menu button { min-height: 40px; }
   .desk-list .iconbtn, .desk-group .iconbtn { width: 36px; height: 40px; }
   .desk-session time { grid-area: 2/3; }
   .desk-title { grid-column: 2 / -1; }
-  .desk-selection { margin-top: 4px; }
-}
-@media (width < 560px) {
-  .desk-welcome .new-session-form > footer .desk-manage { padding-inline: 7px; font-size: 14px; }
+
 }
 .home-board.manage-only { max-width: 500px; grid-template-columns: minmax(0,1fr); }
 .manage-only .desk-groups { display: grid; padding: 4px; }

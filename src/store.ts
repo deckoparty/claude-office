@@ -153,6 +153,7 @@ interface Store {
   init: () => Promise<void>;
   /** Home is the main conversation; the existing library and sessions remain. */
   view: 'home' | 'work' | 'library';
+  workFrom: 'home' | 'library';
   activeId: string | null;
   goHome: () => void;
   goLibrary: () => void;
@@ -242,6 +243,9 @@ export const useStore = create<Store>((set, get) => {
     usage: countUsage, rateLimit: setLimit,
   });
 
+  const openWork = (activeId: string) => set(s => ({
+    view: 'work', activeId, workFrom: s.view === 'work' ? s.workFrom : s.view,
+  }));
   let opening: Promise<void> | undefined;
 
   const discoverEngines = async () => Object.fromEntries(await Promise.all(
@@ -275,6 +279,7 @@ export const useStore = create<Store>((set, get) => {
     retrySave: () => persist().catch(() => {}),
     data: emptyData(),
     view: 'home',
+    workFrom: 'home',
     activeId: null,
     agents: {},
     refreshAgents: async () => set({ agents: await discoverEngines() }),
@@ -301,13 +306,15 @@ export const useStore = create<Store>((set, get) => {
     resumeOffice: office.resume,
     stopOffice: office.stop,
     startWork(ids) {
-      commit((d) => void (d.today = ids));
-      set({ view: 'work', activeId: ids[0] ?? null });
+      const targets = [...new Set(ids)].filter(id => get().data.projects.some(p => p.id === id));
+      if (!targets.length) return;
+      commit((d) => void (d.today = targets));
+      openWork(targets[0]);
     },
     openSession: (id) => {
       if (!get().data.projects.some(p => p.id === id)) return;
       if (!get().data.today.includes(id)) commit(d => { d.today.push(id); });
-      set({ view: 'work', activeId: id });
+      openWork(id);
     },
     addSection(name) {
       const id = uid('sec');
@@ -360,7 +367,7 @@ export const useStore = create<Store>((set, get) => {
         d.projects.unshift(project);
         d.today.push(id);
       });
-      if (!n.background) set({ view: 'work', activeId: id });
+      if (!n.background) openWork(id);
       if (goal && !n.background) void get().send(id, goal, { prompt: kickoffPrompt(goal, !!linked), resume: linked && n.continuePrev ? '__continue__' : undefined });
       return project;
     },
@@ -396,7 +403,7 @@ export const useStore = create<Store>((set, get) => {
       get().stop(id);
       commit((d) => { d.projects = d.projects.filter((p) => p.id !== id); d.today = d.today.filter((t) => t !== id); });
       if (get().activeId === id) set({ activeId: get().data.today[0] ?? null });
-      if (get().view === 'work' && !get().activeId) set({ view: 'home' });
+      if (get().view === 'work' && !get().activeId) set({ view: get().workFrom });
       office.pump();
     },
 

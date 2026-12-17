@@ -26,7 +26,7 @@ beforeEach(() => {
   setItem.mockClear();
   useStore.setState({
     data: { ...saved, sections: [{ id: 'initial', name: '기본' }], projects: [], today: [] },
-    ready: false, loadError: false, view: 'home', activeId: null,
+    ready: false, loadError: false, view: 'home', workFrom: 'home', activeId: null,
   });
 });
 afterEach(async () => {
@@ -121,6 +121,19 @@ describe('boot recovery without overwriting the session file', () => {
     get().renameSession(project.id, '물류 API');
     await vi.advanceTimersByTimeAsync(300);
     expect(JSON.parse(storage.get(KEY)!).projects[0].identity).toEqual(project.identity);
+  });
+
+  it('keeps the correct way back through switching the working Space', async () => {
+    storage.set(KEY, JSON.stringify(saved));
+    await get().init();
+    get().goLibrary();
+    get().openSession('keep');
+    expect(get()).toMatchObject({ view: 'work', workFrom: 'library', activeId: 'keep' });
+    get().startWork(['keep', 'missing', 'keep']);
+    expect(get()).toMatchObject({ view: 'work', workFrom: 'library', data: { today: ['keep'] } });
+    get().goHome();
+    get().openSession('keep');
+    expect(get()).toMatchObject({ view: 'work', workFrom: 'home' });
   });
 
   it('writes defaults only when the key is actually absent', async () => {

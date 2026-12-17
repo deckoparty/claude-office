@@ -201,7 +201,7 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
         <h1>무엇을 맡길까요?</h1>
         {draft}
         {recent.length > 0 && <section className="office-recent" aria-label="최근 스페이스">
-          <header><b>최근 스페이스</b><button type="button" onClick={onLibrary}>전체 기록 <ChevronIcon /></button></header>
+          <header><b>최근 스페이스</b><button type="button" onClick={onLibrary}>모든 스페이스 <ChevronIcon /></button></header>
           {recent.map(p => <button type="button" className="office-recent-row" key={p.id} onClick={() => useStore.getState().openSession(p.id)}>
             <ProjectMark space={p} /><span>{p.name}</span>
             {(p.messages.findLast(m => m.role === 'user')?.text || p.activity.at(-1)?.label) && <small>{(p.messages.findLast(m => m.role === 'user')?.text || p.activity.at(-1)?.label || '').replace(/^요청: /, '')}</small>}
@@ -240,7 +240,7 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
         </>}
         {projects.filter(p => p.name.toLocaleLowerCase().includes(scopeFilter.trim().toLocaleLowerCase())).map(p =>
           <button type="button" key={p.id} aria-current={scope === p.id} onClick={() => pick(p.id)}><ProjectMark space={p} />{p.name}</button>)}
-        {!scopeFilter && <><button type="button" onClick={() => pick(null)} aria-current={scope === null}><PlusIcon />새 스페이스 만들기</button>
+        {!scopeFilter && <><button type="button" onClick={() => pick(null)} aria-current={scope === null}><PlusIcon />이 요청에 새 스페이스</button>
           <button type="button" onClick={() => { setScopeMenu(null); onNew(); }}><FolderIcon />기존 폴더 연결</button></>}
         {!!scopeFilter && !projects.some(p => p.name.toLocaleLowerCase().includes(scopeFilter.trim().toLocaleLowerCase())) && <p>이 이름의 스페이스가 없어요.</p>}
       </div>

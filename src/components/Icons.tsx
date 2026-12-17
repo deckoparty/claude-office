@@ -16,12 +16,13 @@ export function IconButton({ label, onClick, danger, children }: { label: string
     </button>
   );
 }
+export const SpaceListIcon = () => svg(<><rect x="3.2" y="7.5" width="17.6" height="5.1" rx="1.75" /><path d="M4.8 16h14.4M6.4 19.5h11.2" /></>);
 export const ListIcon = () => svg(<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />);
 export const BackIcon = () => svg(<path d="M15 5l-7 7 7 7" />);
 export const ChevronIcon = () => svg(<path d="M9 5l7 7-7 7" />);
 export const ClipIcon = () => svg(<path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />);
 export const CloseIcon = () => svg(<path d="M6 6l12 12M18 6L6 18" />);
-export const GearIcon = () => svg(<><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" /></>);
+export const GearIcon = () => svg(<><path d="m9.8 3.2-.5 2-1.6.9-2-.6-1.9 3.3 1.5 1.4v1.8l-1.5 1.4 1.9 3.3 2-.6 1.6.9.5 2h3.8l.5-2 1.6-.9 2 .6 1.9-3.3-1.5-1.4v-1.8l1.5-1.4-1.9-3.3-2 .6-1.6-.9-.5-2Z" transform="translate(.3 .9)" /><circle cx="12" cy="12" r="2.6" /></>);
 export const RefreshIcon = () => svg(<path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5" />);
 export const SearchIcon = () => svg(<><circle cx="10.5" cy="10.5" r="6.8" /><path d="m16 16 5 5" /></>);
 export const HistoryIcon = () => svg(<path d="M3 10a9 9 0 1 1 2 8M3 4v6h6m3-3v5l3.5 2" />);

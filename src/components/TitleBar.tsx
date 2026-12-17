@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { inTauri } from '../lib/bridge';
-import { BackIcon, GearIcon, IconButton } from './Icons';
+import { BackIcon, GearIcon } from './Icons';
 import { UsageControl } from './UsageBar';
 
 type WinAction = 'min' | 'max' | 'close';
@@ -10,7 +10,8 @@ async function currentWindow() {
 }
 
 /** 창 제목 줄: 기본 윈도우 틀을 없애고 직접 그린다. 빈 곳을 잡고 끌면 창이 움직이고, 더블클릭하면 최대화된다. */
-export function TitleBar({ title, navigation, onBack, onSettings, onUsageOverlay }: { title?: ReactNode; navigation?: ReactNode; onBack?: () => void; onSettings: () => void; onUsageOverlay?: (open: boolean) => void }) {
+export function TitleBar({ title, navigation, onBack, backTo = '대화', onSettings, onUsageOverlay }: { title?: ReactNode; navigation?: ReactNode; onBack?: () => void; backTo?: string; onSettings: () => void; onUsageOverlay?: (open: boolean) => void }) {
+  const backLabel = backTo === '대화' ? '대화로 돌아가기' : backTo + '으로 돌아가기';
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -32,13 +33,13 @@ export function TitleBar({ title, navigation, onBack, onSettings, onUsageOverlay
   return (
     <header className="titlebar" data-tauri-drag-region>
       <div className="tb-left" data-tauri-drag-region>
-        {onBack && <IconButton label="처음 화면으로" onClick={onBack}><BackIcon /></IconButton>}
+        {onBack && <button className="tb-nav tb-back" type="button" title={backLabel} aria-label={backLabel} onClick={onBack}><BackIcon /><span>{backTo}</span></button>}
         {navigation}
       </div>
       <div className="tb-title" data-tauri-drag-region>{title}</div>
       <div className="tb-right" data-tauri-drag-region>
         <UsageControl onOpenChange={onUsageOverlay} />
-        <IconButton label="설정" onClick={onSettings}><GearIcon /></IconButton>
+        <button type="button" className="tb-nav tb-settings" title="앱 설정" aria-label="설정" aria-haspopup="dialog" onClick={onSettings}><GearIcon /><span>설정</span></button>
         {inTauri && (
           <div className="wincontrols">
             <button type="button" aria-label="최소화" title="최소화" onClick={() => run('min')}>

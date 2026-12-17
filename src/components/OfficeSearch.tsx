@@ -2,15 +2,16 @@ import { useState } from 'react';
 import type { Project } from '../types';
 import { Popover } from './Popover';
 import { ProjectMark } from './ProjectMark';
-import { SearchIcon } from './Icons';
+import { PlusIcon, SearchIcon } from './Icons';
 
 interface Props {
   anchor: HTMLElement;
   projects: Project[];
   open: (id: string) => void;
   close: () => void;
+  onNew: () => void;
 }
-export function OfficeSearch({ anchor, projects, open, close }: Props) {
+export function OfficeSearch({ anchor, projects, open, close, onNew }: Props) {
   const [query, setQuery] = useState('');
   const term = query.trim().normalize('NFC').toLocaleLowerCase();
   const matches = projects.filter(p => p.name.normalize('NFC').toLocaleLowerCase().includes(term))
@@ -23,7 +24,8 @@ export function OfficeSearch({ anchor, projects, open, close }: Props) {
           e.preventDefault(); open(matches[0].id);
         }} /></label>
       {matches.map(p => <button type="button" key={p.id} onClick={() => open(p.id)}><ProjectMark space={p} />{p.name}</button>)}
-      {!matches.length && <p>{term ? '일치하는 스페이스가 없어요.' : '아직 등록한 스페이스가 없어요.'}</p>}
+      {!matches.length && <p role="status">{projects.length ? '일치하는 스페이스가 없어요.' : '아직 스페이스가 없어요.'}</p>}
+      {!projects.length && <button type="button" onClick={onNew}><PlusIcon />새 스페이스</button>}
     </div>
   </Popover>;
 }

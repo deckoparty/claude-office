@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { Home, chooseScope, sessionsInScope } from './Home';
-import { NewSessionDialog } from './NewSession';
+import { canCreateSpace, NewSessionDialog } from './NewSession';
 import type { Project } from '../types';
 
 function project(id: string, sectionId: string, name: string, day: number): Project {
@@ -16,19 +16,24 @@ const b = project('2', 's', '서울 OFFICE 행사', 3);
 const c = project('3', 't', '서울 Office 제안서', 2);
 
 describe('작업실', () => {
-  it('첫 실행은 빈 목록이나 모달 대신 바로 요청을 받는다', () => {
+  it('leaves the empty library as a list with an explicit creation action', () => {
     const home = renderToStaticMarkup(<Home onAsk={() => {}} onNew={() => {}} />);
-    expect(home).toContain('aria-label="작업 요청"');
+    expect(home).toContain('스페이스 목록');
+    expect(home).toContain('아직 스페이스가 없어요');
+    expect(home).toContain('새 스페이스');
     expect(home).not.toContain('role="dialog"');
-    expect(home).not.toContain('aria-label="스페이스 검색"');
-    expect(home).toMatch(/type="submit"[^>]+disabled/);
+    expect(home).not.toContain('<textarea');
   });
 
-  it('작업 중에 만드는 새 세션은 같은 입력을 모달에서 받는다', () => {
+  it('offers initial work as optional inside the explicit modal', () => {
     const popup = renderToStaticMarkup(<NewSessionDialog sectionId="s" close={() => {}} />);
     expect(popup).toContain('role="dialog"');
-    expect(popup).toContain('aria-label="작업 요청"');
+    expect(popup).toContain('aria-label="첫 요청 (선택)"');
     expect(popup).toContain('aria-label="폴더 연결"');
+    expect(canCreateSpace('스페이스만 만들기', '')).toBe(true);
+    expect(canCreateSpace('', '무엇을 만들지 정리')).toBe(true);
+    expect(canCreateSpace('', '', '/work/slides')).toBe(true);
+    expect(canCreateSpace('  ', ' ')).toBe(false);
   });
 
   it('정규화된 한글과 영문으로 검색하고 원본을 바꾸지 않고 최근 작업순으로 연다', () => {
