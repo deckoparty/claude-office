@@ -16,6 +16,7 @@ export function IconButton({ label, onClick, danger, children }: { label: string
     </button>
   );
 }
+export const FolderLinkIcon = () => svg(<><path d="M4 7.1a2 2 0 0 1 2-2h4l1.8 2.15H18a2 2 0 0 1 2 2v7.65a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" fill="currentColor" fillOpacity=".13" /><path d="M10.35 13.1h4.9m-2.15-2.05 2.15 2.05-2.15 2.05" /></>);
 export const SpaceListIcon = () => svg(<><circle cx="9.5" cy="12.5" r="5.8" /><path d="M16 5a6 6 0 0 1 3.8 10.1M6.9 11.2a2.9 2.9 0 0 1 1.4-1.4" /></>);
 export const ListIcon = () => svg(<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />);
 export const BackIcon = () => svg(<path d="M15 5l-7 7 7 7" />);

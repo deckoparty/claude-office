@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { inTauri, openPath } from '../lib/bridge';
-import { APP_NAME } from '../lib/names';
 import { agentName } from '../lib/persona';
 import { providerName } from '../lib/providers';
 import { AgentSettings } from './AgentSettings';
@@ -70,7 +69,7 @@ export function Settings({ close, theme, setTheme, initial = 'general' }: { clos
         <button type="button" className="iconbtn settings-dismiss" aria-label="설정 닫기" onClick={close}><CloseIcon /></button>
       </header>}
       {(!compact || index) && <nav className="setnav" aria-label="설정 항목">
-        {!compact && <h3>{APP_NAME} 설정</h3>}
+        {!compact && <h3>설정</h3>}
         {GROUPS.map((group, i) => <div className="settings-nav-group" key={group[0].id}>
           {group.map((t, order) => <button key={t.id} className={!compact && tab === t.id ? 'on' : ''}
             aria-current={!compact && tab === t.id || undefined} data-modal-focus={compact ? i === 0 && order === 0 || undefined : tab === t.id || undefined}

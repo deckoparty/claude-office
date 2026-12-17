@@ -66,6 +66,11 @@
 .office-project-picker button:hover { background: var(--user); }
 .office-project-picker button[aria-current="true"] { background: var(--accent-wash); color: var(--accent); font-weight: 630; }
 .office-project-picker p { margin: 5px 8px; color: var(--dim); }
+.office-scope-utilities { display: grid; gap: 1px; margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--hair); }
+.office-scope-utilities button { min-height: 44px; color: var(--dim); border-radius: 9px; }
+.office-scope-utilities button > svg:first-child { flex: none; color: var(--accent); }
+.office-scope-utilities button > svg:nth-of-type(2) { margin-inline-start: auto; width: 14px; height: 14px; opacity: .85; }
+
 .office-resolved { display: flex; flex-wrap: wrap; gap: 5px 9px; margin: 7px 3px 0; color: var(--dim); font-size: 12px; }
 .office-resolved span { display: inline-flex; align-items: center; gap: 4px; }
 .office-resolved svg { width: 14px; height: 14px; }

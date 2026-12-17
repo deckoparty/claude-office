@@ -15,7 +15,7 @@ import { readSpaceIdentity, type SpaceIdentitySource } from '../lib/spaceIdentit
 import { PersonalAgent } from './PersonalAgent';
 import { pulseColors } from '../lib/pulseColor';
 import { agentName, type AgentMood } from '../lib/persona';
-import { ChevronIcon, CloseIcon, FolderIcon, ListIcon, PlusIcon, RefreshIcon, ScreenIcon, SearchIcon, ShieldIcon, StopIcon } from './Icons';
+import { ChevronIcon, CloseIcon, FolderLinkIcon, ListIcon, PlusIcon, RefreshIcon, ScreenIcon, SearchIcon, ShieldIcon, StopIcon } from './Icons';
 import './OfficeDesk.css';
 
 const withoutTurns: OfficeTurn[] = [];
@@ -246,8 +246,10 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
         </>}
         {projects.filter(p => p.name.toLocaleLowerCase().includes(scopeFilter.trim().toLocaleLowerCase())).map(p =>
           <button type="button" key={p.id} aria-current={scope === p.id} onClick={() => pick(p.id)}><ProjectMark space={p} />{p.name}</button>)}
-        {!scopeFilter && <><button type="button" onClick={() => pick(null)} aria-current={scope === null}><PlusIcon />이 요청에 새 방울</button>
-          <button type="button" onClick={() => { setScopeMenu(null); onNew(); }}><FolderIcon />기존 폴더 연결</button></>}
+        {!scopeFilter && <div className="office-scope-utilities">
+          <button type="button" onClick={() => pick(null)} aria-current={scope === null}><PlusIcon />이 요청에 새 방울</button>
+          <button type="button" onClick={() => { scopeMenu?.focus(); setScopeMenu(null); onNew(); }}><FolderLinkIcon />기존 폴더 연결<ChevronIcon /></button>
+        </div>}
         {!!scopeFilter && !projects.some(p => p.name.toLocaleLowerCase().includes(scopeFilter.trim().toLocaleLowerCase())) && <p>이 이름의 방울이 없어요.</p>}
       </div>
     </Popover>}

@@ -1,10 +1,9 @@
 import { SettingTick } from './SettingControls';
-import { useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { useStore } from '../store';
-import { CloseIcon, FolderIcon, IconButton, PlusIcon, SearchIcon, SpaceListIcon, TrashIcon } from './Icons';
+import { ChevronIcon, CloseIcon, FolderIcon, IconButton, PlusIcon, SearchIcon, SpaceListIcon, TrashIcon } from './Icons';
 import { ProjectMark } from './ProjectMark';
 import { Popover } from './Popover';
-import { Select } from './Select';
 import type { Ask } from './Confirm';
 import type { Project, Section } from '../types';
 import './sessionHome.css';
@@ -32,6 +31,49 @@ function Stamp({ project }: { project: Project }) {
   return <time dateTime={project.updatedAt} title={date.toLocaleString('ko-KR')}>{stamp}</time>;
 }
 
+function CreateDrop({ onClick }: { onClick: () => void }) {
+  return <button type="button" className="primary desk-new" onClick={onClick}><PlusIcon />새 방울</button>;
+}
+
+function SelectMarks() {
+  return <svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.35"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="2.6" y="2.6" width="12.8" height="12.8" rx="3.5" /><path d="m5.9 9.1 2 2.05 4.2-4.4" />
+  </svg>;
+}
+
+function SectionFilter({ groups, scope, count, choose }: { groups: Section[]; scope: string;
+  count: (id: string) => number; choose: (id: string) => void }) {
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  const current = groups.find(group => group.id === scope);
+  const label = current?.name ?? '모든 방울';
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.nativeEvent.isComposing || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button'));
+    const active = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (!items.length) return;
+    e.preventDefault();
+    items[e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1
+      : active < 0 ? 0 : (active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+  };
+  return <>
+    <button type="button" className="desk-scope-filter" aria-label={'표시할 섹션: ' + label} aria-haspopup="menu" aria-expanded={!!anchor}
+      onClick={e => setAnchor(anchor ? null : e.currentTarget)}
+      onKeyDown={e => { if (!e.nativeEvent.isComposing && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && !anchor) { e.preventDefault(); setAnchor(e.currentTarget); } }}>
+      <SpaceListIcon /><b>{label}</b><small>{count(scope)}</small><ChevronIcon />
+    </button>
+    {anchor && <Popover anchor={anchor} onClose={() => setAnchor(null)} focusWithin adaptive floating minWidth={226}>
+      <div className="desk-scopes-menu" role="menu" aria-label="표시할 섹션" onKeyDown={move}>
+        {groups.map(g => <button type="button" role="menuitemradio" key={g.id} aria-checked={g.id === scope}
+          aria-current={g.id === scope || undefined} onClick={() => { anchor.focus(); setAnchor(null); choose(g.id); }}>
+          <span className="desk-scope-mark">{g.id === scope ? <SettingTick /> : g.id === '' ? <SpaceListIcon /> : null}</span>
+          <span>{g.name}</span><small>{count(g.id)}</small>
+        </button>)}
+      </div>
+    </Popover>}
+  </>;
+}
+
 function GroupMenu({ name, onRename, onDelete, sections, move }: {
   name: string; onRename: () => void; onDelete: () => void; sections?: Section[]; move?: (id: string) => void;
 }) {
@@ -40,16 +82,14 @@ function GroupMenu({ name, onRename, onDelete, sections, move }: {
   const action = (label: ReactNode, fn: () => void, className?: string) =>
     <button type="button" className={className} onClick={() => { close(); fn(); }}>{label}</button>;
   return <>
-    <button type="button" className="iconbtn" aria-label={name + ' 관리'} title="관리" aria-expanded={!!anchor}
+    <button type="button" className="iconbtn desk-more" aria-label={name + ' 관리'} title="관리" aria-expanded={!!anchor}
       onClick={e => setAnchor(anchor ? null : e.currentTarget)}>
       <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
         <circle cx="3.5" cy="9" r="1.25" /><circle cx="9" cy="9" r="1.25" /><circle cx="14.5" cy="9" r="1.25" />
       </svg>
     </button>
-    {anchor && <Popover anchor={anchor} onClose={close} align="right">
-      <div className="desk-menu" onBlur={e => {
-        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== anchor) setAnchor(null);
-      }}>
+    {anchor && <Popover anchor={anchor} onClose={() => setAnchor(null)} align="right" focusWithin floating>
+      <div className="desk-menu" role="group" aria-label={name + ' 관리 메뉴'}>
         {action('이름 바꾸기', onRename)}
         {move && !!sections?.length && <div><small>섹션으로 이동</small>
           {sections.map(s => <button type="button" key={s.id} onClick={() => { close(); move(s.id); }}><FolderIcon />{s.name}</button>)}
@@ -126,33 +166,40 @@ export function Home({ hidden, headingRef, searchRef, onNew, onAsk }: Props) {
           <span className="desk-empty-mark"><SpaceListIcon /></span>
           <h2 id="space-empty-heading">아직 방울이 없어요</h2>
           <p>작업별로 대화와 파일을 한곳에 모아두세요.</p>
-          <button type="button" className="primary" onClick={() => onNew(section)}><PlusIcon />새 방울</button>
+          <CreateDrop onClick={() => onNew(section)} />
         </section>
       </div> : <div className={manage ? 'home-board manage-only' : 'home-board'}>
         <header className="desk-head">
           <h1 ref={headingRef} tabIndex={-1} id="spaces-heading">{manage ? '섹션 관리' : '방울 목록'}</h1>
           {manage ? <button className="desk-quiet" onClick={() => { edit(null); setManage(false); }}>목록으로</button>
-            : <button className="primary" onClick={() => onNew(section)}><PlusIcon />새 방울</button>}
+            : <CreateDrop onClick={() => onNew(section)} />}
         </header>
         {!manage && <div className="desk-scope">
-          <Select value={scope} options={groups.map(g => ({ value: g.id, label: g.name + ' (' + size(g.id) + ')' }))}
-            label="표시할 섹션" onChange={select} />
-          <button onClick={() => { edit(null); setManage(true); }}>섹션 관리</button>
+          <SectionFilter groups={groups} scope={scope} count={size} choose={select} />
+          <button type="button" className="desk-quiet desk-manage" onClick={() => { edit(null); setManage(true); }}>섹션 관리</button>
         </div>}
         <nav className="desk-groups" aria-label="섹션">
-          {(manage ? data.sections : groups).map(g => {
-            return <div key={g.id} className="desk-group" data-current={g.id === scope || undefined}>
-              {editing === g.id ? <NameField name={g.name} submit={v => { renameSection(g.id, v); edit(null); }} cancel={() => edit(null)} />
-                : <>
-                  <button className="desk-choose" aria-pressed={scope === g.id} onClick={() => { select(g.id); setManage(false); }}>
-                    {g.id && <FolderIcon />}<span>{g.name}</span><small>{size(g.id)}</small>
-                  </button>
-                  {g.id && <GroupMenu name={g.name} onRename={() => edit(g.id)} onDelete={() => removeGroup(g, data.projects.filter(p => p.sectionId === g.id))} />}
-                </>}
-            </div>;
-          })}
-          {editing === 'add' ? <NameField name="" submit={v => { select(addSection(v)); setManage(false); }} cancel={() => edit(null)} />
-            : <button className="desk-add" onClick={() => edit('add')}><PlusIcon />섹션 추가</button>}
+          {!manage && <div className="desk-group desk-all" data-current={scope === '' || undefined}>
+            <button type="button" className="desk-choose" aria-pressed={scope === ''} onClick={() => select('')}>
+              <span className="desk-scope-mark"><SpaceListIcon /></span><span className="desk-group-name">모든 방울</span>
+              <small>{size('')}</small><span className="desk-all-current" aria-hidden="true">{scope === '' && <SettingTick />}</span>
+            </button>
+          </div>}
+          <div className="desk-group-head">
+            <span>섹션</span>
+            {editing !== 'add' && <IconButton label="섹션 추가" onClick={() => edit('add')}><PlusIcon /></IconButton>}
+          </div>
+          {editing === 'add' && <NameField name="" submit={v => { select(addSection(v)); setManage(false); }} cancel={() => edit(null)} />}
+          {data.sections.map(g => <div key={g.id} className="desk-group" data-current={g.id === scope || undefined}>
+            {editing === g.id ? <NameField name={g.name} submit={v => { renameSection(g.id, v); edit(null); }} cancel={() => edit(null)} />
+              : <>
+                <button type="button" className="desk-choose" title={g.name} aria-pressed={scope === g.id} onClick={() => { select(g.id); setManage(false); }}>
+                  <span className="desk-scope-mark">{g.id === scope ? <SettingTick /> : <i />}</span>
+                  <span className="desk-group-name">{g.name}</span><small>{size(g.id)}</small>
+                </button>
+                <GroupMenu name={g.name} onRename={() => edit(g.id)} onDelete={() => removeGroup(g, data.projects.filter(p => p.sectionId === g.id))} />
+              </>}
+          </div>)}
         </nav>
         {!manage && <section className="desk-main" aria-label="방울 목록">
             <div className="desk-tools">
@@ -166,7 +213,7 @@ export function Home({ hidden, headingRef, searchRef, onNew, onAsk }: Props) {
                 {query && <IconButton label="검색 지우기" onClick={() => { setQuery(''); searchRef?.current?.focus(); }}><CloseIcon /></IconButton>}
               </div>
               {current.length > 0 || selecting ? <button type="button" className="desk-quiet" aria-pressed={selecting}
-                onClick={toggleSelection}>{selecting ? '선택 끝내기' : '선택'}</button> : null}
+                onClick={toggleSelection}>{selecting ? <CloseIcon /> : <SelectMarks />}{selecting ? '선택 끝내기' : '선택'}</button> : null}
             </div>
             {selecting && <div className="desk-selection">
               <label className="desk-check"><input className="setting-native-input" type="checkbox" aria-label="표시된 방울 모두 선택" disabled={!current.length}
@@ -178,7 +225,7 @@ export function Home({ hidden, headingRef, searchRef, onNew, onAsk }: Props) {
                 <button className="desk-open" onClick={() => { startWork(ids); toggleSelection(); }}>선택한 방울 열기</button>
               </>}
             </div>}
-            <ul className="desk-list">
+            <ul className="desk-list" data-scoped={!!scope || undefined}>
               {current.map(p => {
                 const active = running.includes(p.id), pending = !!p.ask?.length;
                 const state = pending ? '입력 필요' : active ? '작업 중' : p.activity.at(-1)?.kind === 'error' ? '중단됨' : '';
@@ -187,12 +234,12 @@ export function Home({ hidden, headingRef, searchRef, onNew, onAsk }: Props) {
                   {selecting && <label className="desk-check"><input className="setting-native-input" type="checkbox" aria-label={p.name + ' 선택'} checked={chosen}
                     onChange={() => setPicked(chooseScope(ids, [p]))} /><span aria-hidden="true"><SettingTick /></span></label>}
                   {editing === p.id ? <NameField name={p.name} submit={v => { renameSession(p.id, v); edit(null); }} cancel={() => edit(null)} /> : <>
-                    <button className="desk-session" onClick={() => { if (selecting) setPicked(chooseScope(ids, [p])); else openSession(p.id); }}>
+                    <button type="button" className="desk-session" title={p.name} onClick={() => { if (selecting) setPicked(chooseScope(ids, [p])); else openSession(p.id); }}>
                       <ProjectMark space={p} size={29} /><span className="desk-title">{p.name}</span>
-                      <span className="desk-detail">
+                      {(!scope || state) && <span className="desk-detail">
                         {state && <span data-state={active && !pending ? 'live' : 'attention'}>{state}</span>}
-                        {data.sections.find(s => s.id === p.sectionId)?.name}
-                      </span>
+                        {!scope && data.sections.find(s => s.id === p.sectionId)?.name}
+                      </span>}
                       <Stamp project={p} />
                     </button>
                     {!selecting && <GroupMenu name={p.name} onRename={() => edit(p.id)} onDelete={() => removeSession(p)}

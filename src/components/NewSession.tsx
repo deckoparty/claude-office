@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { findPath, needsSessionRun, titleFrom, useStore } from '../store';
 import { pickFolder } from '../lib/bridge';
 import { providerName } from '../lib/settings';
-import { CloseIcon, FolderIcon, IconButton, PlusIcon } from './Icons';
+import { ChevronIcon, CloseIcon, FolderLinkIcon, IconButton, PlusIcon } from './Icons';
 import { SettingSwitch } from './SettingControls';
 import { Select } from './Select';
 import './newSession.css';
@@ -26,11 +26,13 @@ export function NewSessionDialog({ sectionId, close, focusTarget }: Props) {
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState('');
   const submitting = useRef(false);
+  const folderButton = useRef<HTMLButtonElement>(null);
   const section = data.sections.find(s => s.id === selection)?.id ?? data.sections[0]?.id ?? '';
   const newSec = data.sections.length ? draftSection : draftSection ?? '';
   const inferred = findPath(prompt);
   const linked = folder || (ignoredPath !== inferred ? inferred : undefined);
   const savedName = prompt.trim() || linked ? titleFrom(prompt, linked) : '';
+  const folderName = linked?.split(/[\\/]/).filter(Boolean).at(-1);
   const willRun = needsSessionRun(prompt, linked);
   const resume = !!linked && willRun && settings.engine === 'claude';
   const ready = (!willRun || !!settings.engine) && canCreateSpace(title, prompt, linked) && (newSec !== null ? !!newSec.trim() : !!section);
@@ -43,7 +45,10 @@ export function NewSessionDialog({ sectionId, close, focusTarget }: Props) {
       if (path?.trim()) setFolder(path.trim());
     } catch {
       setError('폴더 선택기를 열지 못했어요. 경로를 첫 요청에 직접 적어 주세요.');
-    } finally { setPicking(false); }
+    } finally {
+      setPicking(false);
+      requestAnimationFrame(() => folderButton.current?.focus({ preventScroll: true }));
+    }
   };
 
   const submit = async (e: FormEvent) => {
@@ -95,11 +100,16 @@ export function NewSessionDialog({ sectionId, close, focusTarget }: Props) {
           </div>
         </div>
         <div className="session-folder-row">
-          <button className="session-folder" type="button" autoFocus={focusTarget === 'folder'} data-modal-focus={focusTarget === 'folder' ? true : undefined}
-            onClick={chooseFolder} title={linked} aria-label={linked ? '연결 폴더 변경' : '폴더 연결'}>
-            <FolderIcon /><span dir="auto">{linked || '기존 폴더 연결'}</span>
+          <button ref={folderButton} className="session-folder" type="button" autoFocus={focusTarget === 'folder'} data-modal-focus={focusTarget === 'folder' ? true : undefined}
+            data-linked={!!linked || undefined} onClick={chooseFolder} title={linked} aria-label={linked ? '연결 폴더 변경' : '폴더 연결'}>
+            <FolderLinkIcon />
+            <span className="session-folder-copy">
+              <b dir="auto">{folderName || '기존 폴더 연결'}</b>
+              {linked && <small dir="auto">{linked}</small>}
+            </span>
+            {linked ? <span className="session-folder-change">변경</span> : <ChevronIcon />}
           </button>
-          {linked && <IconButton label="폴더 연결 해제" onClick={() => { setFolder(undefined); setIgnoredPath(inferred); }}><CloseIcon /></IconButton>}
+          {linked && <IconButton label="폴더 연결 해제" onClick={() => { folderButton.current?.focus(); setFolder(undefined); setIgnoredPath(inferred); }}><CloseIcon /></IconButton>}
         </div>
         <label className="session-task-label" htmlFor="space-first-task">첫 요청 <span>선택</span></label>
         <div className="session-paper">
