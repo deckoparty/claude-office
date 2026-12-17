@@ -8,6 +8,7 @@ interface ComposerProps {
   stopping?: boolean;
   /** In the main conversation other workers may run while you assign a new task. */
   pendingWork?: boolean;
+  pulseTone?: { light: string; dark: string };
   placeholder?: string;
   scopeControl?: ReactNode;
   providerControl?: ReactNode;
@@ -54,7 +55,7 @@ function Thumbnail({ file }: { file: File }) {
 }
 
 export function Composer({
-  value, onChange, provider, active, stopping, progress, fieldRef, sending, attachments, onFiles, onRemove, onSend, onStop, pendingWork, placeholder, scopeControl, providerControl,
+  value, onChange, provider, active, stopping, progress, fieldRef, sending, attachments, onFiles, onRemove, onSend, onStop, pendingWork, pulseTone, placeholder, scopeControl, providerControl,
 }: ComposerProps) {
   const picker = useRef<HTMLInputElement>(null);
   const ownField = useRef<HTMLTextAreaElement>(null);
@@ -63,7 +64,8 @@ export function Composer({
   const awaiting = active || !!pendingWork;
   const canSend = !busy && (!!value.trim() || !!attachments.length);
   return (
-    <div className="composer" data-running={awaiting || undefined}>
+    <div className="composer" data-running={awaiting || undefined}
+      style={pulseTone ? { '--pulse-on-light': pulseTone.light, '--pulse-on-dark': pulseTone.dark } as CSSProperties : undefined}>
       {awaiting && <ReplyPulse />}
       {attachments.length > 0 && (
         <div className="pending">

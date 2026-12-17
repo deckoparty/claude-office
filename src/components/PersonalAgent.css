@@ -10,8 +10,8 @@
 .personal-agent-floor { fill: #000; opacity: .10; }
 :root[data-theme="dark"] .personal-agent-floor { opacity: .26; }
 
-.personal-agent-look { transform: translate(calc(var(--look-x) * 3.8px), calc(var(--look-y) * 2.35px)); }
-.personal-agent-eyes { transform-origin: 50% 55%; }
+.personal-agent-look { transform: translate(calc(var(--look-x) * 2.8px), calc(var(--look-y) * 1.9px)); }
+.personal-agent-eyes { transform-origin: 75px var(--eye-line); }
 .personal-agent--inline .personal-agent-floor, .personal-agent--option .personal-agent-floor { display: none; }
 .personal-agent--inline, .personal-agent--option { margin-block: -3px; }
 

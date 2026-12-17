@@ -4,6 +4,7 @@ import { pickFolder } from '../lib/bridge';
 import { STARTERS } from '../lib/profiles';
 import { providerName } from '../lib/settings';
 import { CloseIcon, FolderIcon, IconButton, PlusIcon } from './Icons';
+import { SettingSwitch } from './SettingControls';
 import { Select } from './Select';
 import './newSession.css';
 
@@ -101,7 +102,7 @@ export function SessionForm({ sectionId, close, onManage, onSectionChange }: {
         <div className="session-hints">
           <div className="session-examples" aria-hidden={hasText || !!folder}>{STARTERS.map(t =>
             <button key={t.title} type="button" onClick={() => { setPrompt(t.prompt); input.current?.focus(); }}>{t.title}</button>)}</div>
-          {resume ? <label className="session-resume"><input type="checkbox" checked={cont} onChange={e => setCont(e.target.checked)} />이 폴더의 이전 Claude 대화 이어가기</label>
+          {resume ? <SettingSwitch className="session-resume" title="이 폴더의 이전 Claude 대화 이어가기" checked={cont} onChange={setCont} />
             : linked ? <small>{willRun ? '연결한 폴더에서 작업을 시작해요.' : '요청 없이 폴더만 열어요.'}</small>
             : hasText && <small>Ctrl / ⌘ + Enter로 시작</small>}
         </div>

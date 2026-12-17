@@ -32,11 +32,12 @@
 }
 .composer-edge rect {
   rx: var(--edge-radius);
-  stroke: var(--accent-soft);
+  stroke: var(--pulse-on-light, var(--accent-soft));
   stroke-linecap: round;
   stroke-dashoffset: var(--edge-phase);
   animation: composer-track 5.6s linear infinite;
 }
+:root[data-theme="dark"] .composer-edge rect { stroke: var(--pulse-on-dark, var(--accent-soft)); }
 @keyframes composer-track { to { stroke-dashoffset: calc(var(--edge-phase) - 100); } }
 
 .chat .composer textarea {

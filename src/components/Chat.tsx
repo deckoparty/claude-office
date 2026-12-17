@@ -1,3 +1,4 @@
+import { pulseColors } from '../lib/pulseColor';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import type { Project, SavedChat } from '../types';
@@ -231,6 +232,7 @@ function Conversation({ project, expanded, onExpand }: ChatProps) {
         value={text}
         onChange={value => updateDraft(id, { text: value })}
         active={active}
+        pulseTone={pulseColors(settings.persona)}
         progress={active ? progressLabel(project) : undefined}
         stopping={stopping}
         sending={sending}

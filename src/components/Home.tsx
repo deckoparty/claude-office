@@ -1,3 +1,4 @@
+import { SettingTick } from './SettingControls';
 import { useState, type ReactNode } from 'react';
 import { useStore } from '../store';
 import { CloseIcon, FolderIcon, IconButton, PlusIcon, TrashIcon } from './Icons';
@@ -146,9 +147,9 @@ export function Home({ onNew, onAsk }: { onNew: (sectionId: string) => void; onA
               {query && <IconButton label="검색 지우기" onClick={() => setQuery('')}><CloseIcon /></IconButton>}
             </div>
             <div className="desk-selection">
-              <label><input type="checkbox" aria-label="표시된 세션 모두 선택" disabled={!current.length}
+              <label className="desk-check"><input className="setting-native-input" type="checkbox" aria-label="표시된 세션 모두 선택" disabled={!current.length}
                 checked={!!current.length && n === current.length} ref={el => { if (el) el.indeterminate = n > 0 && n < current.length; }}
-                onChange={() => setPicked(chooseScope(ids, current))} /></label>
+                onChange={() => setPicked(chooseScope(ids, current))} /><span aria-hidden="true"><SettingTick /></span></label>
               {ids.length ? <>
                 <button className="desk-clear" onClick={() => setPicked([])}>선택 해제</button>
                 <button className="desk-open" onClick={() => startWork(ids)}>선택한 {ids.length}개 열기</button>
@@ -160,8 +161,8 @@ export function Home({ onNew, onAsk }: { onNew: (sectionId: string) => void; onA
                 const state = pending ? '입력 필요' : active ? '작업 중' : p.activity.at(-1)?.kind === 'error' ? '중단됨' : '';
                 const chosen = chosenIds.has(p.id);
                 return <li key={p.id} data-picked={chosen || undefined}>
-                  <label><input type="checkbox" aria-label={p.name + ' 선택'} checked={chosen}
-                    onChange={() => setPicked(chooseScope(ids, [p]))} /></label>
+                  <label className="desk-check"><input className="setting-native-input" type="checkbox" aria-label={p.name + ' 선택'} checked={chosen}
+                    onChange={() => setPicked(chooseScope(ids, [p]))} /><span aria-hidden="true"><SettingTick /></span></label>
                   {editing === p.id ? <NameField name={p.name} submit={v => { renameSession(p.id, v); edit(null); }} cancel={() => edit(null)} /> : <>
                     <button className="desk-session" onClick={() => startWork([p.id, ...ids.filter(id => id !== p.id)])}>
                       <span className="desk-title">{p.name}</span>

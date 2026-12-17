@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { inTauri } from '../lib/bridge';
 import { allowsDirect, allowsOffice, connectionLabel, ENGINES, providerName } from '../lib/providers';
 import { useStore } from '../store';
-import { RefreshIcon } from './Icons';
+import { SettingTick } from './SettingControls';
+import { ChevronIcon, RefreshIcon } from './Icons';
 
 export function EngineSettings() {
   const { agents, settings, setSettings, refreshAgents } = useStore();
@@ -28,20 +29,21 @@ export function EngineSettings() {
         const id = engine.id;
         const installed = agents[id]?.office_installed;
         return <label className="engine-option" key={id} data-selected={settings.officeProvider === id || undefined}>
-          <input type="radio" name="office-engine" aria-label={engine.name} checked={settings.officeProvider === id}
+          <input className="setting-native-input" type="radio" name="office-engine" aria-label={engine.name} checked={settings.officeProvider === id}
             disabled={inTauri && !installed} onChange={() => {
               if (!allowsOffice(id)) return;
               try { setSettings({ officeProvider: id }); setNotice(engine.name + '를 메인 대화에 사용해요.'); }
               catch { setNotice('실행기 설정을 저장하지 못했어요.'); }
             }} />
-          <span>{engine.name}</span><small>{inTauri && agents[id]?.installed && installed === false && id === "codex"
+          <span aria-hidden="true" className="engine-mark"><SettingTick /></span>
+          <span className="engine-label">{engine.name}</span><small>{inTauri && agents[id]?.installed && installed === false && id === "codex"
             ? "네이티브 CLI 필요" : connectionLabel(engine, installed === undefined ? undefined : { installed }, inTauri)}</small>
         </label>;
       })}
     </fieldset>
     <label className="engine-project-choice">
       <span><b>프로젝트 대화</b><small>프로젝트를 직접 열었을 때 사용하는 실행기</small></span>
-      <select aria-label="프로젝트 대화 실행기" value={settings.provider} onChange={e => {
+      <span className="engine-select"><select aria-label="프로젝트 대화 실행기" value={settings.provider} onChange={e => {
         if (!allowsDirect(e.target.value)) return;
         try { setSettings({ provider: e.target.value }); setNotice(providerName(e.target.value) + '를 프로젝트 대화에 사용해요.'); }
         catch { setNotice('실행기 설정을 저장하지 못했어요.'); }
@@ -51,7 +53,7 @@ export function EngineSettings() {
             {engine.name}{inTauri && !agents[engine.id]?.installed ? ' · 설치 필요' : ''}
           </option>
         ))}
-      </select>
+      </select><ChevronIcon /></span>
     </label>
     <div className="engine-upcoming" aria-label="연결 준비 중">
       {ENGINES.filter(engine => engine.scope === 'discovery').map(engine => (

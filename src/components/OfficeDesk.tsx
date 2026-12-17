@@ -11,6 +11,7 @@ import { Popover } from './Popover';
 import { Progress } from './Progress';
 import { ProjectMark } from './OfficeMarks';
 import { PersonalAgent } from './PersonalAgent';
+import { pulseColors } from '../lib/pulseColor';
 import { agentName, type AgentMood } from '../lib/persona';
 import { ChevronIcon, CloseIcon, FolderIcon, ListIcon, PlusIcon, RefreshIcon, ScreenIcon, SearchIcon, ShieldIcon, StopIcon } from './Icons';
 import './OfficeDesk.css';
@@ -161,7 +162,7 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
       providerControl={<button className="office-engine-control" type="button"
         aria-label={engine ? `실행기 설정 · ${engineLabel}` : '실행기 선택'} title={!inTauri ? '이 화면은 브라우저 미리보기예요' : undefined}
         onClick={onEngines}>{engineLabel}{engine && inTauri && installed === false && <span className="office-engine-missing">설치 필요</span>}<ChevronIcon /></button>}
-      active={false} sending={sending} pendingWork={busy} attachments={files} onFiles={add} onRemove={id => setFiles(prev => prev.filter(f => f.id !== id))}
+      active={false} sending={sending} pendingWork={busy} pulseTone={pulseColors(profile)} attachments={files} onFiles={add} onRemove={id => setFiles(prev => prev.filter(f => f.id !== id))}
       onSend={() => void submit()} onStop={() => {}} placeholder={empty ? '어떤 작업을 맡길까요? 여러 프로젝트를 한 번에 적어도 돼요.' : '새 일을 맡기거나, 진행 중인 작업에 대해 물어보세요'}
       scopeControl={<button type="button" className="office-scope" aria-label={chosen ? `대상 프로젝트: ${chosen}` : '대상 프로젝트 선택'}
         aria-expanded={!!scopeMenu} disabled={sending} onClick={e => { setScopeFilter(''); setScopeMenu(scopeMenu ? null : e.currentTarget); }}>

@@ -3,6 +3,7 @@ import { useStore } from '../store';
 import { inTauri, openPath } from '../lib/bridge';
 import { AgentSettings } from './AgentSettings';
 import { EngineSettings } from './EngineSettings';
+import { SettingSwitch } from './SettingControls';
 import { FolderIcon } from './Icons';
 import './SpaceSettings.css';
 
@@ -33,8 +34,8 @@ export function Settings({ close, theme, setTheme, initial = 'general' }: { clos
       </nav>
 
       <div className="setbody">
-        <div className="settings-panel" key={tab}>
-          {tab === 'agent' && <AgentSettings profile={settings.persona} save={persona => setSettings({ persona })} />}
+        <div className="settings-panel" data-group={tab} key={tab}>
+          {tab === 'agent' && <AgentSettings profile={settings.persona} save={persona => setSettings({ persona })} close={close} />}
           {tab === 'engines' && <EngineSettings />}
           {tab === 'general' && <section className="space-general">
             <h4>일반</h4>
@@ -45,14 +46,11 @@ export function Settings({ close, theme, setTheme, initial = 'general' }: { clos
               </button>)}
             </div>
             <h5>작업</h5>
-            <label className="opt">
-              <input type="checkbox" checked={settings.saver} onChange={e => setSettings({ saver: e.target.checked })} />
-              <span><b>절약 모드</b><small>추론 수준을 낮춰 사용량을 줄여요. 실행당 $0.50 한도는 Claude에만 적용돼요.</small></span>
-            </label>
-            <label className={`opt ${notClaude ? 'off' : ''}`}>
-              <input type="checkbox" disabled={notClaude} checked={settings.team && !notClaude} onChange={e => setSettings({ team: e.target.checked })} />
-              <span><b>프로젝트 대화에서 팀으로 작업</b><small>{notClaude ? 'Claude를 선택하면 쓸 수 있어요.' : '큰 일을 하위 에이전트에 나눠 맡겨요. 사용량이 늘 수 있어요.'}</small></span>
-            </label>
+            <SettingSwitch title="절약 모드" detail="추론 수준을 낮춰요. Claude는 실행당 $0.50로 제한돼요."
+              checked={settings.saver} onChange={saver => setSettings({ saver })} />
+            <SettingSwitch title="프로젝트 대화에서 팀으로 작업"
+              detail={notClaude ? '프로젝트 실행기가 Claude일 때만 사용할 수 있어요.' : '큰 일을 여러 에이전트에게 나눠 맡겨요.'}
+              checked={settings.team && !notClaude} disabled={notClaude} onChange={team => setSettings({ team })} />
           </section>}
           {tab === 'store' && <section className="space-storage">
             <h4>저장·복구</h4>
@@ -70,7 +68,7 @@ export function Settings({ close, theme, setTheme, initial = 'general' }: { clos
             <p className="settings-detail">실행 중인 앱을 최소화하면 작업이 계속돼요. 앱을 완전히 닫으면 작업을 멈추고, 다시 열었을 때 저장된 요청부터 이어갈 수 있어요.</p>
           </section>}
         </div>
-        <footer className="settings-footer"><button type="button" onClick={close}>닫기</button></footer>
+        {tab !== "agent" && <footer className="settings-footer"><button type="button" onClick={close}>닫기</button></footer>}
       </div>
     </div>
   </div>;

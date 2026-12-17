@@ -12,6 +12,11 @@ describe('personal agent identity', () => {
     expect(sanitizeAgentName('가'.repeat(30))).toBe('가'.repeat(MAX_AGENT_NAME));
     expect(sanitizeAgentName('><&\\/"=:;')).toBe('');
   });
+  it('maps an old seed to Deckoland’s flat Decko without losing the name, dye or motion choice', () => {
+    expect(readAgentProfile({ shape:'seed', color:'lilac', name:'모아', motion:false }))
+      .toEqual({ shape:'flat', color:'lilac', name:'모아', motion:false });
+    expect(readAgentProfile({ shape:'ray', color:'original' }).shape).toBe('ray');
+  });
   it('does not accept arbitrary shape or style values', () => {
     expect(readAgentProfile({ motion: false }).motion).toBe(false);
     expect(readAgentProfile({ name:5, shape:'__proto__', color:'url(example)' })).toEqual(DEFAULT_PROFILE);

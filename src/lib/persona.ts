@@ -1,19 +1,24 @@
 /** Identity belongs to the user, not to the process that executed a turn. */
 export const SHAPES = [
-  { id: 'round', label: '둥근형' }, { id: 'drop', label: '물방울형' },
-  { id: 'perk', label: '쫑긋형' }, { id: 'seed', label: '씨앗형' },
+  { id: 'round', label: '둥근형', original: '#df6351', eyeLine: 59.79 },
+  { id: 'wave', label: '물결형', original: '#e9ad52', eyeLine: 61.16 },
+  { id: 'flat', label: '납작형', original: '#8fa65b', eyeLine: 65.03 },
+  { id: 'drop', label: '물방울형', original: '#65beae', eyeLine: 56.91 },
+  { id: 'perk', label: '쫑긋형', original: '#eea466', eyeLine: 60.07 },
+  { id: 'ray', label: '가오리형', original: '#688fd6', eyeLine: 62.28 },
 ] as const;
 export type AgentShape = (typeof SHAPES)[number]['id'];
 
-export const COLORS = [
-  { id: 'coral', label: '살구', body: '#ef926e', dim: '#d47552', face: '#442719', glint: '#ffd4be' },
-  { id: 'sage', label: '새잎', body: '#a6c9a5', dim: '#81aa88', face: '#253f2e', glint: '#e0f5d9' },
-  { id: 'lilac', label: '라일락', body: '#beaedd', dim: '#a396c4', face: '#3a2d52', glint: '#ece3fb' },
-  { id: 'water', label: '물빛', body: '#98c4d7', dim: '#77a9be', face: '#21434f', glint: '#d4edf6' },
-  { id: 'honey', label: '꿀빛', body: '#e7bf76', dim: '#cba356', face: '#593d20', glint: '#ffedc3' },
-  { id: 'chalk', label: '분필', body: '#e4dace', dim: '#bbb0a5', face: '#433a2d', glint: '#fff6e8' },
+export const DYES = [
+  { id: 'coral', label: '살구', body: '#ef926e' }, { id: 'sage', label: '새잎', body: '#a6c9a5' },
+  { id: 'lilac', label: '라일락', body: '#beaedd' }, { id: 'water', label: '물빛', body: '#98c4d7' },
+  { id: 'honey', label: '꿀빛', body: '#e7bf76' }, { id: 'chalk', label: '분필', body: '#e4dace' },
 ] as const;
-export type AgentColor = (typeof COLORS)[number]['id'];
+export type AgentColor = 'original' | (typeof DYES)[number]['id'];
+export const shapeFor = (shape: AgentShape) => SHAPES.find(s => s.id === shape) ?? SHAPES[0];
+export const colorChoices = (shape: AgentShape) => [{ id: 'original' as const, label: '게임 기본색', body: shapeFor(shape).original }, ...DYES];
+export const colorFor = (agent: Pick<AgentProfile, 'shape' | 'color'>) =>
+  DYES.find(c => c.id === agent.color)?.body ?? shapeFor(agent.shape).original;
 export type AgentMood = 'rest' | 'working' | 'attention';
 
 export interface AgentProfile {
@@ -22,7 +27,7 @@ export interface AgentProfile {
   color: AgentColor;
   motion: boolean;
 }
-export const DEFAULT_PROFILE: AgentProfile = { name: '', shape: 'round', color: 'coral', motion: true };
+export const DEFAULT_PROFILE: AgentProfile = { name: '', shape: 'round', color: 'original', motion: true };
 export const agentName = (agent: AgentProfile) => agent.name || '내 에이전트';
 
 const characters = new Intl.Segmenter('ko', { granularity: 'grapheme' });
@@ -34,11 +39,14 @@ export function sanitizeAgentName(value: string) {
 
 export function readAgentProfile(value: unknown): AgentProfile {
   if (typeof value !== 'object' || !value) return { ...DEFAULT_PROFILE };
-  const { name, shape, color, motion } = value as Partial<AgentProfile>;
+  const { name, shape, color, motion } = value as Record<string, unknown>;
+  // The four early Space shapes retain their choices; only the fictional seed
+  // is replaced with the visually closest official Decko. Its dye is retained.
+  const canonical = shape === 'seed' ? 'flat' : SHAPES.find(s => s.id === shape)?.id;
   return {
     name: typeof name === 'string' ? sanitizeAgentName(name) : '',
-    shape: SHAPES.some(s => s.id === shape) ? shape! : DEFAULT_PROFILE.shape,
-    color: COLORS.some(c => c.id === color) ? color! : DEFAULT_PROFILE.color,
+    shape: canonical ?? DEFAULT_PROFILE.shape,
+    color: DYES.find(c => c.id === color)?.id ?? 'original',
     motion: motion !== false,
   };
 }

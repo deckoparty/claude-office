@@ -94,3 +94,5 @@
   .new-session-form .iconbtn { width: 40px; height: 40px; }
   .new-session-form > footer .primary { flex: 1; }
 }
+.new-session-form .setting-switch.session-resume { min-height: 36px; border: 0; gap: 8px; padding: 3px 0; }
+.new-session-form .setting-switch.session-resume b { font-weight: 500; }
