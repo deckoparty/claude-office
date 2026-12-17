@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../store';
 import { inTauri, openPath } from '../lib/bridge';
+import { APP_NAME } from '../lib/names';
 import { AgentSettings } from './AgentSettings';
 import { EngineSettings } from './EngineSettings';
 import { SettingSwitch } from './SettingControls';
@@ -27,7 +28,7 @@ export function Settings({ close, theme, setTheme, initial = 'general' }: { clos
   return <div className="overlay" onMouseDown={e => e.target === e.currentTarget && close()}>
     <div className="modal settings office-settings space-settings" role="dialog" aria-label="설정">
       <nav className="setnav" aria-label="설정 항목">
-        <h3>설정</h3>
+        <h3>{APP_NAME} 설정</h3>
         {TABS.map(t => <button key={t.id} className={tab === t.id ? 'on' : ''}
           aria-current={tab === t.id || undefined} data-modal-focus={tab === t.id || undefined}
           onClick={() => setTab(t.id)}>{t.name}</button>)}

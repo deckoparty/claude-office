@@ -1,3 +1,5 @@
+import { APP_NAME } from './names';
+
 /** Identity belongs to the user, not to the process that executed a turn. */
 export const SHAPES = [
   { id: 'round', label: '둥근형', original: '#df6351', eyeLine: 59.79 },
@@ -27,8 +29,8 @@ export interface AgentProfile {
   color: AgentColor;
   motion: boolean;
 }
-export const DEFAULT_PROFILE: AgentProfile = { name: '', shape: 'round', color: 'original', motion: true };
-export const agentName = (agent: AgentProfile) => agent.name || '내 에이전트';
+export const DEFAULT_PROFILE: AgentProfile = { name: APP_NAME, shape: 'drop', color: 'original', motion: true };
+export const agentName = (agent: AgentProfile) => agent.name || DEFAULT_PROFILE.name;
 
 const characters = new Intl.Segmenter('ko', { granularity: 'grapheme' });
 export const MAX_AGENT_NAME = 16;
@@ -44,7 +46,7 @@ export function readAgentProfile(value: unknown): AgentProfile {
   // is replaced with the visually closest official Decko. Its dye is retained.
   const canonical = shape === 'seed' ? 'flat' : SHAPES.find(s => s.id === shape)?.id;
   return {
-    name: typeof name === 'string' ? sanitizeAgentName(name) : '',
+    name: (typeof name === 'string' ? sanitizeAgentName(name) : '') || DEFAULT_PROFILE.name,
     shape: canonical ?? DEFAULT_PROFILE.shape,
     color: DYES.find(c => c.id === color)?.id ?? 'original',
     motion: motion !== false,

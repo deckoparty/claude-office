@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { APP_NAME, iconCanvas, iconUrl, MARK_SIZE } from '../lib/brand';
+import { appDisplayName, iconCanvas, iconUrl, MARK_SIZE } from '../lib/brand';
 import { inTauri, updateSpaceIcon } from '../lib/bridge';
 import { useStore } from '../store';
 
@@ -11,7 +11,7 @@ function useCurrentIcon() {
 export function SpaceBrandRuntime() {
   const profile = useCurrentIcon();
   useEffect(() => {
-    document.title = APP_NAME;
+    document.title = appDisplayName(navigator.language);
     let node = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (!node) {
       node = document.createElement('link');

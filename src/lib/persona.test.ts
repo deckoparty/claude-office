@@ -4,7 +4,9 @@ import { agentName, DEFAULT_PROFILE, MAX_AGENT_NAME, readAgentProfile, sanitizeA
 describe('personal agent identity', () => {
   it('uses a private local default independent of an engine', () => {
     expect(readAgentProfile(null)).toEqual(DEFAULT_PROFILE);
-    expect(agentName(readAgentProfile({}))).toBe('내 에이전트');
+    expect(readAgentProfile({})).toEqual({ name: '또르', shape: 'drop', color: 'original', motion: true });
+    expect(agentName(readAgentProfile({}))).toBe('또르');
+    expect(readAgentProfile({ name: '', shape: 'round', color: 'sage', motion: false })).toEqual({ name: '또르', shape: 'round', color: 'sage', motion: false });
     expect(readAgentProfile({ name:' 모아 ', shape:'drop', color:'sage' })).toEqual({ name:'모아', shape:'drop', color:'sage', motion:true });
   });
   it('sanitizes hidden formatting and counts composed Hangul as one letter', () => {

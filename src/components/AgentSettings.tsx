@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { agentName, colorChoices, DEFAULT_PROFILE, MAX_AGENT_NAME, readAgentProfile, SHAPES, type AgentProfile } from '../lib/persona';
+import { agentName, colorChoices, DEFAULT_PROFILE, MAX_AGENT_NAME, readAgentProfile, sanitizeAgentName, SHAPES, type AgentProfile } from '../lib/persona';
 import { PersonalAgent } from './PersonalAgent';
 import { iconUrl } from '../lib/brand';
 import { SettingSwitch, SettingTick } from './SettingControls';
@@ -10,7 +10,7 @@ export function AgentSettings({ profile, save, close }: { profile: AgentProfile;
   const [notice, setNotice] = useState('');
   const nameField = useRef<HTMLInputElement>(null);
   const ready = readAgentProfile(draft);
-  const invalid = draft.name.trim() && !ready.name;
+  const invalid = draft.name.trim() && !sanitizeAgentName(draft.name);
   const changed = JSON.stringify(ready) !== JSON.stringify(profile);
   const update = (patch: Partial<AgentProfile>) => { setDraft(d => ({ ...d, ...patch })); setNotice(''); };
   return <form className="agent-settings" onSubmit={e => {
@@ -26,7 +26,7 @@ export function AgentSettings({ profile, save, close }: { profile: AgentProfile;
       <div className="agent-profile-controls">
         <label htmlFor="persona-name" className="agent-field-label">이름</label>
         <div className="agent-input">
-          <input ref={nameField} id="persona-name" autoComplete="off" maxLength={64} placeholder="내 에이전트" value={draft.name}
+          <input ref={nameField} id="persona-name" autoComplete="off" maxLength={64} placeholder={DEFAULT_PROFILE.name} value={draft.name}
             onChange={e => update({ name: e.target.value })} aria-describedby="persona-limit" />
           <small id="persona-limit">{MAX_AGENT_NAME}자까지</small>
         </div>

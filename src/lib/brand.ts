@@ -1,7 +1,7 @@
 import { colorFor, type AgentProfile } from './persona';
 import { deckoPortrait, PORTRAIT } from './deckoPortrait';
 
-export const APP_NAME = '스페이스';
+export { APP_NAME, APP_NAME_EN, appDisplayName } from './names';
 export const MARK_SIZE = 96;
 
 function frameColor(profile: Pick<AgentProfile, 'shape' | 'color'>) {
