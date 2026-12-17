@@ -16,6 +16,16 @@ describe('Toru brand and personal icon', () => {
     expect(new Set(pics).size).toBe(42);
     expect(pics.every(svg => svg.includes('viewBox="0 0 128 128"') && !svg.includes('<script'))).toBe(true);
   });
+  it('keeps one pale tile and at most one ground shadow without bevels or embossed edges', () => {
+    const svg = iconSvg({ shape: 'drop', color: 'original' });
+    expect(svg.match(/<rect /g)).toHaveLength(1);
+    expect(svg.match(/<ellipse /g)).toHaveLength(1);
+    expect(svg).not.toMatch(/<filter|<path|Gradient|stroke=/);
+    const fill = svg.match(/<rect [^>]*fill="#([0-9a-f]{6})"/)?.[1] ?? '';
+    expect(fill).toHaveLength(6);
+    for (const channel of fill.match(/../g) ?? []) expect(Number.parseInt(channel, 16)).toBeGreaterThan(200);
+  });
+
   it('names the Korean app and English browser title without changing project terminology', () => {
     expect(APP_NAME).toBe('또르');
     expect(appDisplayName('ko-KR')).toBe('또르');
