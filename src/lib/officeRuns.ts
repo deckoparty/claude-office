@@ -12,6 +12,8 @@ export interface OfficeRun {
   request: string;
   provider: Provider | null; // Can be missing before a task has ever started.
   engineIssue?: boolean;
+  /** Explicit, single use search in a fresh general conversation. */
+  webSearch?: true;
   state: OfficeState;
   at: string;
   execution?: string;
@@ -90,6 +92,8 @@ export function canReadOffice(value: unknown): value is OfficeTurn[] {
     && t.runs.every((r: OfficeRun) => r && str(r.id)
     && unique(runs, r.id) && (r.project === null || str(r.project) && !!r.project) && str(r.title) && str(r.request) && str(r.at)
     && (r.project !== null || !r.files?.length)
+    && (r.webSearch === undefined || (r.webSearch === true && r.project === null && !r.session
+      && (r.provider === 'claude' || r.provider === 'codex')))
     && Object.hasOwn(officeStatus, r.state) && (allowsDirect(r.provider) || (r.provider === null && !r.execution && !r.session
       && (r.reviewOnly === true && (r.state === 'review' || r.state === 'stopped') || r.engineIssue === true && r.state === 'error')))
     && (r.engineIssue === undefined || typeof r.engineIssue === 'boolean')

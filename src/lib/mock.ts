@@ -2,6 +2,7 @@ import type { ChatRequest, FileEntry } from './bridge';
 
 /** 브라우저 미리보기용: Claude 를 부르지 않고 팀이 일하는 모습과 사용량을 흉내 낸다. */
 export async function mockChat(req: ChatRequest): Promise<void> {
+  if (req.webSearch) { req.onText?.('미리보기에서는 실제 웹 검색을 하지 않아요.'); return; }
   const wait = (ms: number) =>
     new Promise<void>((res, rej) => {
       const t = setTimeout(res, ms);

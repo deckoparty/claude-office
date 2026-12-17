@@ -7,7 +7,7 @@ import type { Settings } from './settings';
 import type { RunUsage } from './usage';
 import { spaceIdentityFor } from './spaceIdentity';
 import { designGuide, finishDesign } from './designComparison';
-import { planConversation } from './officeRouting';
+import { planConversation, type RoutingPlan } from './officeRouting';
 
 type Snapshot = { data: OfficeData; ready: boolean; running: string[]; settings: Settings; installed: (provider: Provider) => boolean };
 interface IO {
@@ -53,6 +53,9 @@ export function createOffice(io: IO) {
       patch(run.id, { state: 'error', note: '이 실행기는 메인 대화의 제한 실행에 연결되어 있지 않아요.' }); return;
     }
     const { execution, provider } = run;
+    if (run.webSearch && (run.project !== null || run.session || run.files?.length)) {
+      patch(run.id, { state: 'error', note: '웹 검색은 첨부 없는 새 일반 대화에서만 사용할 수 있어요.' }); return;
+    }
     if ((run.project !== null && !target) || !execution) {
       patch(run.id, { state: 'error', note: '연결된 방울을 찾을 수 없어요.' }); return;
     }
@@ -77,7 +80,8 @@ export function createOffice(io: IO) {
       const { maxBudget, effort } = limitsFor(io.get().settings);
       await runChat({
         runId: execution, provider, project: target?.dir ?? '',
-        prompt: (run.retry ? (target ? RESUME_GUIDE : '이전 답변이 중단됐습니다. 이어서 답해 주세요.\n\n') : '') + run.request + attached,
+        webSearch: run.webSearch,
+        prompt: run.webSearch ? run.request : (run.retry ? (target ? RESUME_GUIDE : '이전 답변이 중단됐습니다. 이어서 답해 주세요.\n\n') : '') + run.request + attached,
         allowed: '', tools: target ? 'Read,Glob,Grep,Write,Edit' : '',
         guide: !target ? CHAT_GUIDE : (run.provider === 'codex' ? CODEX_GUIDE : LOCAL_GUIDE) + designGuide(run.request, execution),
         maxBudget: run.provider === 'claude' ? maxBudget : 0, effort,
@@ -86,7 +90,7 @@ export function createOffice(io: IO) {
           patch(run.id, { cursor, ...(dropped ? { note: '연결이 끊긴 동안 도구 기록 일부가 지나갔어요.' } : {}) });
         } },
         onSession: session => {
-          if (session !== find(run.id)?.session) patch(run.id, { session });
+          if (!run.webSearch && session !== find(run.id)?.session) patch(run.id, { session });
         },
         onText: raw => {
           const converted = io.parse(raw);
@@ -134,7 +138,7 @@ export function createOffice(io: IO) {
           patch(runner.id, { state: 'error', note: '연결된 방울을 찾을 수 없어요.' }); continue;
         }
         if (occupied(target)) continue;
-        const prev = [...all()].reverse().find(r => r.id !== runner.id && r.project === runner.project
+        const prev = runner.webSearch ? undefined : [...all()].reverse().find(r => !r.webSearch && r.id !== runner.id && r.project === runner.project
           && r.state === 'done' && r.provider === runner.provider && r.session
           && (runner.project === null || !runner.independent || r.id === runner.continueFrom));
         const started: OfficeRun = { ...runner, state: 'running', execution: io.issue('office'), cursor: 0,
@@ -177,19 +181,25 @@ export function createOffice(io: IO) {
       return initiallyRunning.filter(r => reachable.has(r.execution!));
     },
     reattach(ready: OfficeRun[]) { for (const r of ready) void execute(r, true); },
-    async submit(text: string, selection?: string | null, attachments: File[] = []) {
+    async submit(text: string, selection?: string | null, attachments: File[] = [], webSearch = false) {
       if (submitting) throw new Error('앞의 요청을 저장하는 중이에요.');
       if (!io.get().ready || !text.trim()) throw new Error('맡길 일을 적어 주세요.');
       if (text.length > 12_000) throw new Error('한 요청은 12,000자까지 보낼 수 있어요.');
+      if (webSearch && (attachments.length || (selection !== undefined && selection !== GENERAL_SCOPE))) {
+        throw new Error('웹 검색은 방울이나 첨부 없이 일반 대화에서만 사용할 수 있어요.');
+      }
       const previous = io.get().data.office;
-      if ((selection === undefined || selection === GENERAL_SCOPE) && !attachments.length && asksForOfficeStatus(text)) {
+      if (!webSearch && (selection === undefined || selection === GENERAL_SCOPE) && !attachments.length && asksForOfficeStatus(text)) {
         const id = io.issue('turn');
         const summary = summarizeOffice(previous);
         io.commit(d => { (d.office ??= []).push({ id, text: text.trim(), at: time(), runs: [], summary }); });
         await io.persist().catch(() => {});
         return id;
       }
-      const plan = planConversation(text, io.get().data.projects, previous, selection);
+      // Search never sees project routing, file names, or previous chat data.
+      const plan: RoutingPlan = webSearch
+        ? { tasks: [{ mode: 'conversation', request: text.trim(), review: false }], holds: [] }
+        : planConversation(text, io.get().data.projects, previous, selection);
       if (plan.invalid) throw new Error(plan.invalid === 'too-many' ? '한 번에 여섯 가지 일까지 맡길 수 있어요.' : '선택한 방울을 찾을 수 없어요.');
       if (attachments.length && (plan.holds.length || plan.tasks.length !== 1 || plan.tasks[0].review || plan.tasks[0].mode === 'conversation')) {
         throw new Error('첨부는 작업할 방울 하나를 정한 뒤 보내 주세요. 초안에 그대로 뒀어요.');
@@ -221,6 +231,7 @@ export function createOffice(io: IO) {
             ...(target ? {identity:spaceIdentityFor(target),independent:true,continueFrom:item.follow,routedBy:item.routedBy} : {}),
             at:time(), provider:choices[index].provider, state:item.review?'review':choices[index].issue?'error':'queued',
             ...(choices[index].issue ? {engineIssue:true,note:choices[index].issue} : {}), reviewOnly:item.review,
+            ...(webSearch ? {webSearch:true as const} : {}),
             files:files.length ? files : undefined,
           });
         }
@@ -308,7 +319,7 @@ export function createOffice(io: IO) {
     },
     async resume(id: string) {
       const r = find(id);
-      if (!r || r.reviewOnly || r.project !== null && needsReview(r.request) || !['interrupted', 'error', 'stopped'].includes(r.state)) return;
+      if (!r || r.webSearch || r.reviewOnly || r.project !== null && needsReview(r.request) || !['interrupted', 'error', 'stopped'].includes(r.state)) return;
       const p = io.get().data.projects.find(q => q.id === r.project);
       if (r.project !== null && !p) return;
       if (occupied(p)) { patch(id, { note: '앞선 실행을 마친 뒤 이어 주세요.' }); return; }

@@ -164,7 +164,7 @@ interface Store {
   activeId: string | null;
   goHome: () => void;
   goLibrary: () => void;
-  submitOffice: (text: string, selection?: string | null, files?: File[]) => Promise<string>;
+  submitOffice: (text: string, selection?: string | null, files?: File[], webSearch?: boolean) => Promise<string>;
   resumeOffice: (id: string) => Promise<void>;
   stopOffice: (id: string) => void;
   resolveProposal: (turn: string, proposal: string, project?: string) => Promise<void>;
