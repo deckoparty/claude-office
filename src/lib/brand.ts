@@ -1,7 +1,9 @@
 import { colorFor, type AgentProfile } from './persona';
 import { deckoPortrait, PORTRAIT } from './deckoPortrait';
+import packagedToruIcon from '../../src-tauri/icons/icon.png';
 
 export { APP_NAME, APP_NAME_EN, appDisplayName } from './names';
+export const APP_ICON_URL = packagedToruIcon;
 export const MARK_SIZE = 96;
 
 function mixed(base: readonly number[], hex: string, amount: number) {
@@ -25,9 +27,9 @@ export function iconSvg(profile: Pick<AgentProfile, 'shape' | 'color'>) {
 export const iconUrl = (p: Pick<AgentProfile, 'shape' | 'color'>) =>
   'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg(p));
 
-export async function iconCanvas(profile: Pick<AgentProfile, 'shape' | 'color'>, size = MARK_SIZE) {
+export async function appIconCanvas(size = MARK_SIZE) {
   const icon = new Image();
-  icon.src = iconUrl(profile);
+  icon.src = APP_ICON_URL;
   await icon.decode();
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
