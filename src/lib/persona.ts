@@ -2,7 +2,7 @@ import { APP_NAME } from './names';
 
 /** Identity belongs to the user, not to the process that executed a turn. */
 export const SHAPES = [
-  { id: 'round', label: '둥근형', original: '#df6351', eyeLine: 59.79 },
+  { id: 'round', label: '덱코', original: '#df6351', eyeLine: 59.79 },
   { id: 'wave', label: '물결형', original: '#e9ad52', eyeLine: 61.16 },
   { id: 'flat', label: '납작형', original: '#8fa65b', eyeLine: 65.03 },
   { id: 'drop', label: '물방울형', original: '#65beae', eyeLine: 56.91 },
