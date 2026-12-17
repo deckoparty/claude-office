@@ -67,6 +67,10 @@ src-tauri/src/lib.rs     claude 실행 · 취소 · 파일 목록/읽기 · 저�
 - 데이터: `문서\ClaudeOffice\office.json`, 새 세션의 파일: `문서\ClaudeOffice\projects\<제목>\`, 연결한 폴더는 그 자리에서 쓴다.
 - Claude 는 `--safe-mode --setting-sources ""` 로 돌아 사용자의 CLAUDE.md · 훅 · MCP 에 영향받지 않고, 세션 폴더에서만 일한다.
 
+## 기여하기
+
+기능이나 변경 목적 하나당 PR 하나를 만들고, 제목과 본문은 한국어로 작성합니다. 변경 내용·이유·검증 결과는 [공통 PR 템플릿](.github/pull_request_template.md)에 맞춰 적어 주세요. 자세한 기준은 [PR 작성 규칙](AGENTS.md#pr-작성-규칙)을 참고하세요.
+
 ## 개발
 
 필요: Node 24+, Rust (Windows 빌드는 MSVC Build Tools). 실제 작업에만 선택한 CLI와 해당 계정이 필요합니다.
