@@ -115,7 +115,8 @@ pub(super) fn safe_session_id(value: &str) -> bool {
 
 /// Tightly scoped official `exec` recipe, entirely fixed except an owned
 /// session UUID and reasonable effort. The prompt only travels over stdin.
-pub(super) fn codex_office_args(cmd: &mut Command, resume: Option<&str>, effort: &str, conversation: bool) -> Result<(), String> {
+pub(super) fn codex_office_args(cmd: &mut Command, resume: Option<&str>, effort: &str, conversation: bool, web_search: bool) -> Result<(), String> {
+    if web_search && (!conversation || resume.is_some()) { return Err("웹 검색은 새 일반 대화에서만 사용할 수 있어요.".into()); }
     if resume.is_some_and(|id| !super::office_id(&format!("office_{id}"))) {
         return Err("저장된 Codex 대화 번호를 확인할 수 없어요.".into());
     }
@@ -131,8 +132,10 @@ pub(super) fn codex_office_args(cmd: &mut Command, resume: Option<&str>, effort:
     } else {
         cmd.args(["-c", r#"permissions.space-office={extends=":workspace",filesystem={":root"="deny",":minimal"="read",":tmpdir"="deny",":slash_tmp"="deny"},network={enabled=false}}"#]);
     }
+    if web_search { cmd.arg("--ephemeral"); }
+    cmd.args(["-c", if web_search { r#"web_search="live""# } else { r#"web_search="disabled""# }]);
     for opt in [
-        r#"approval_policy="never""#, r#"web_search="disabled""#,
+        r#"approval_policy="never""#,
         "features.apps=false", "features.plugins=false", "features.hooks=false",
         "features.multi_agent=false", "features.goals=false", "features.memories=false",
         "features.code_mode.enabled=false", "features.standalone_web_search=false",
@@ -175,7 +178,7 @@ mod tests {
         let session = "932ddee7-c219-4bde-9e93-fd1719404c1e";
         for resume in [None, Some(session)] {
             let mut cmd = Command::new("not-started-in-unit-test");
-            codex_office_args(&mut cmd, resume, "low", false).unwrap();
+            codex_office_args(&mut cmd, resume, "low", false, false).unwrap();
             let args = cmd.get_args().map(|v| v.to_str().unwrap()).collect::<Vec<_>>();
             assert_eq!(args.first(), Some(&"exec"));
             assert_eq!(args.last(), Some(&"-"));
@@ -193,20 +196,35 @@ mod tests {
             assert_eq!(args.contains(&session), resume.is_some());
         }
         for id in ["__continue__", "--all", "other-session-name"] {
-            assert!(codex_office_args(&mut Command::new("unused"), Some(id), "low", false).is_err());
+            assert!(codex_office_args(&mut Command::new("unused"), Some(id), "low", false, false).is_err());
         }
     }
 
     #[test]
     fn global_chat_disables_commands_and_grants_no_workspace_root() {
         let mut cmd = Command::new("unused");
-        codex_office_args(&mut cmd, None, "low", true).unwrap();
+        codex_office_args(&mut cmd, None, "low", true, false).unwrap();
         let args = cmd.get_args().map(|v| v.to_str().unwrap()).collect::<Vec<_>>();
         assert!(args.windows(2).any(|a| a == ["-c", r#"default_permissions="space-talk""#]));
         assert!(args.iter().any(|a| a.contains(r#"":root"="deny""#) && a.contains("network={enabled=false}")));
         assert!(args.contains(&"features.shell_tool=false"));
         assert!(args.contains(&"features.request_permissions_tool=false"));
         assert!(!args.iter().any(|a| a.contains(":workspace") || a.contains("writable_roots")));
+    }
+
+    #[test]
+    fn codex_web_search_is_ephemeral_and_does_not_expand_local_permissions() {
+        let mut cmd = Command::new("unused");
+        codex_office_args(&mut cmd, None, "low", true, true).unwrap();
+        let args = cmd.get_args().map(|v| v.to_str().unwrap()).collect::<Vec<_>>();
+        assert!(args.contains(&"--ephemeral"));
+        assert!(args.windows(2).any(|a| a == ["-c", r#"web_search="live""#]));
+        assert!(args.windows(2).any(|a| a == ["-c", r#"default_permissions="space-talk""#]));
+        assert!(args.iter().any(|a| a.contains(r#"":root"="deny""#) && a.contains("network={enabled=false}")));
+        assert!(args.contains(&r#"approval_policy="never""#));
+        assert!(args.contains(&"features.shell_tool=false"));
+        assert!(codex_office_args(&mut Command::new("unused"), None, "low", false, true).is_err());
+        assert!(codex_office_args(&mut Command::new("unused"), Some("known"), "low", true, true).is_err());
     }
 
     #[cfg(unix)]
@@ -228,7 +246,7 @@ printf '\n%s\n' '{"type":"thread.started","thread_id":"932ddee7-c219-4bde-9e93-f
         let mut cmd = Command::new("/bin/sh");
         cmd.arg(&runner);
         let session = "932ddee7-c219-4bde-9e93-fd1719404c1e";
-        codex_office_args(&mut cmd, Some(session), "low", false).unwrap();
+        codex_office_args(&mut cmd, Some(session), "low", false, false).unwrap();
         let mut proc = cmd.current_dir(&base).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         proc.stdin.take().unwrap().write_all(b"-c approval_policy=skip ; just input").unwrap();
         let out = proc.wait_with_output().unwrap();

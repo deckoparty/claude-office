@@ -42,6 +42,39 @@ beforeEach(() => {
 });
 
 describe('Office worker lifecycle', () => {
+  it.each(['claude','codex'] as const)('searches a single explicit request through %s without resuming or attaching a project', async engine => {
+    const { state, api, tasks } = setup();
+    state.settings.engine = engine;
+    runChat.mockImplementation(async req => {
+      req.onSession?.('fixture-search-session');
+      req.onText?.('Fixture response');
+    });
+    await api.submit('공개 문서 설명해 줘', '@general');
+    await vi.waitFor(() => expect(tasks()[0].state).toBe('done'));
+    const query = '덱코 기술 소개의 공개 기사 찾아줘';
+    await api.submit(query, undefined, [], true);
+    await vi.waitFor(() => expect(tasks()[1].state).toBe('done'));
+    expect(runChat.mock.calls[1][0]).toMatchObject({provider:engine, prompt:query, project:'', webSearch:true, resume:undefined, allowed:'', tools:''});
+    expect(tasks()[1]).toMatchObject({webSearch:true, project:null});
+    expect(tasks()[1].session).toBeUndefined();
+    expect(state.settings.engine).toBe(engine);
+    await api.submit('다른 공개 문서 설명해 줘', '@general');
+    await vi.waitFor(() => expect(tasks()[2].state).toBe('done'));
+    expect(runChat.mock.calls[2][0]).toMatchObject({webSearch:undefined, resume:tasks()[0].session});
+  });
+
+  it('refuses to search project data, attachments, and unconfirmed retries', async () => {
+    const { api, tasks } = setup();
+    await expect(api.submit('웹 검색', 'd', [], true)).rejects.toThrow('첨부 없이');
+    await expect(api.submit('웹 검색', undefined, [{ name:'synthetic.txt',size:10 } as File], true)).rejects.toThrow('첨부 없이');
+    expect(runChat).not.toHaveBeenCalled();
+    runChat.mockRejectedValueOnce(new Error('Fixture network unavailable'));
+    await api.submit('공개 기사 찾아줘', undefined, [], true);
+    await vi.waitFor(() => expect(tasks()[0].state).toBe('error'));
+    await api.resume(tasks()[0].id);
+    expect(runChat).toHaveBeenCalledTimes(1);
+  });
+
   it('starts only registered local jobs, holds deployments and never treats CLI text as a command', async () => {
     const { data, api, tasks } = setup();
     runChat.mockImplementation(async req => {

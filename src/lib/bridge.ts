@@ -20,6 +20,7 @@ export interface ChatRequest {
   tools: string;
   allowed: string;
   guide: string;
+  webSearch?: true;
   resume?: string;
   effort: string;
   maxBudget: number;
@@ -244,7 +245,7 @@ export async function runChat(req: ChatRequest): Promise<void> {
   const { invoke, Channel } = await import('@tauri-apps/api/core');
   const args = {
     runId: req.runId, provider: req.provider, prompt: req.prompt, project: req.project, tools: req.tools,
-    allowed: req.allowed, appendPrompt: req.guide, resume: req.resume ?? null, effort: req.effort, maxBudget: req.maxBudget,
+    allowed: req.allowed, appendPrompt: req.guide, webSearch: req.webSearch ?? false, resume: req.resume ?? null, effort: req.effort, maxBudget: req.maxBudget,
   };
   if (req.office) {
     if (req.signal?.aborted && !req.office.attach) throw new Error('사용자가 작업을 중지했습니다.');
