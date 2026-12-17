@@ -1,6 +1,7 @@
 /** A persona is independent of these local transports. Adding a label here
  * does not grant execution capability. The native registry enforces scope too. */
-export type Provider = 'claude' | 'codex' | 'gemini';
+export type OfficeProvider = 'claude' | 'codex';
+export type Provider = OfficeProvider | 'gemini';
 export type EngineId = Provider | 'pi' | 'copilot' | 'cursor';
 export type EngineScope = 'office' | 'project' | 'discovery';
 export interface Engine {
@@ -12,18 +13,17 @@ export interface Engine {
 
 export const ENGINES: readonly Engine[] = [
   { id: 'claude', name: 'Claude', scope: 'office', transport: 'stream-json' },
-  { id: 'codex', name: 'Codex', scope: 'project', transport: 'exec JSONL' },
+  { id: 'codex', name: 'Codex', scope: 'office', transport: 'exec JSONL' },
   { id: 'gemini', name: 'Gemini', scope: 'project', transport: 'stream-json' },
   { id: 'pi', name: 'pi', scope: 'discovery', transport: 'RPC' },
   { id: 'copilot', name: 'GitHub Copilot', scope: 'discovery', transport: 'CLI JSONL' },
   { id: 'cursor', name: 'Cursor', scope: 'discovery', transport: 'CLI' },
 ];
 
-export const OFFICE_PROVIDER: Provider = 'claude';
-export const engineFor = (id: string) => ENGINES.find(engine => engine.id === id);
+export const engineFor = (id: unknown) => ENGINES.find(engine => engine.id === id);
 export const providerName = (id: Provider) => engineFor(id)?.name ?? id;
-export const allowsOffice = (id: string): id is Provider => engineFor(id)?.scope === 'office';
-export const allowsDirect = (id: string): id is Provider => {
+export const allowsOffice = (id: unknown): id is OfficeProvider => engineFor(id)?.scope === 'office';
+export const allowsDirect = (id: unknown): id is Provider => {
   const engine = engineFor(id);
   return engine !== undefined && engine.scope !== 'discovery';
 };

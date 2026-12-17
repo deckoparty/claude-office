@@ -18,9 +18,12 @@ function resetText(resetsAt?: number): string {
  * 한가할 때도 사라지지 않는다 (조건부 렌더링 금지).
  */
 export function UsageBar() {
-  const { data, session, rateLimits, running, agents, settings } = useStore();
-  const me = agents[settings.provider];
-  const name = providerName(settings.provider);
+  const { data, session, rateLimits, running, agents, settings, view } = useStore();
+  const main = view !== "work";
+  const provider = main ? settings.officeProvider : settings.provider;
+  const me = provider ? agents[provider] : undefined;
+  const installed = main ? me?.office_installed : me?.installed;
+  const name = provider ? providerName(provider) : "";
   const [, tick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => tick((x) => x + 1), 30000);
@@ -31,14 +34,14 @@ export function UsageBar() {
   const working = busy.length ? busy.length + '개 작업 중' : '';
   const status = [working, held ? held + '개 검토 대기' : ''].filter(Boolean).join(' · ');
   const total = data.usage.inputTokens + data.usage.outputTokens;
-  const limits = settings.provider === 'claude' ? Object.values(rateLimits) : [];
+  const limits = provider === 'claude' ? Object.values(rateLimits) : [];
 
   return (
     <footer className={`usagebar ${busy.length ? 'busy' : ''}`} role="status" aria-live="polite">
       <div className="ub-state">
         <i className="ub-dot" />
         {status ? <b title={busy.map((p) => p.name).join(', ')}>{status}</b>
-          : <span>{!inTauri ? '브라우저 미리보기' : me && !me.installed ? `${name} 연결 필요` : `${name} 대기 중`}</span>}
+          : <span>{!inTauri ? '브라우저 미리보기' : !provider ? '실행기 선택 필요' : installed === false ? `${name} 설치 필요` : `${name} 대기 중`}</span>}
       </div>
       <div className="ub-limits">
         {limits.map((l) => {
@@ -53,8 +56,8 @@ export function UsageBar() {
         })}
       </div>
       <div className="ub-nums">
-        <span>이번 실행 <b>{fmt(session.tokens)}</b> 토큰 · ${session.costUsd.toFixed(3)}</span>
-        <span className="ub-dim">누적 {fmt(total)} · ${data.usage.costUsd.toFixed(2)} · {data.usage.runs}회</span>
+        <span>이번 실행 <b>{fmt(session.tokens)}</b> 토큰{provider === "claude" && <> · ${session.costUsd.toFixed(3)}</>}</span>
+        <span className="ub-dim">누적 {fmt(total)} 토큰 · {data.usage.runs}회</span>
       </div>
     </footer>
   );

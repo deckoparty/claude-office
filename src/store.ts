@@ -203,7 +203,7 @@ export const useStore = create<Store>((set, get) => {
   const staffOf = (p: Project, who: string) => (p.staff[who] ??= idle());
 
   const office = createOffice({
-    get: () => ({ ...get(), installed: id => !!get().agents[id]?.installed }),
+    get: () => ({ ...get(), installed: id => !!get().agents[id]?.office_installed }),
     commit, persist, issue: uid, log: act,
     parse: raw => parseMarkers(raw).text,
     create: (request) => get().createSession({

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { inTauri } from '../lib/bridge';
-import { allowsDirect, connectionLabel, ENGINES, OFFICE_PROVIDER, providerName } from '../lib/providers';
+import { allowsDirect, allowsOffice, connectionLabel, ENGINES, providerName } from '../lib/providers';
 import { useStore } from '../store';
 import { RefreshIcon } from './Icons';
 
@@ -11,6 +11,7 @@ export function EngineSettings() {
   const scan = async () => {
     setScanning(true);
     try { await refreshAgents(); setNotice('설치 상태를 다시 확인했어요.'); }
+    catch { setNotice('설치 상태를 확인하지 못했어요.'); }
     finally { setScanning(false); }
   };
   return <section className="engine-settings">
@@ -18,33 +19,48 @@ export function EngineSettings() {
       <h4>실행기</h4>
       {inTauri && <button type="button" className="engine-rescan" disabled={scanning} onClick={() => void scan()}><RefreshIcon />다시 확인</button>}
     </header>
-    <div className="engine-current">
-      <div><b>메인 대화</b><small>작업 폴더에서만 제한 실행</small></div>
-      <span>{providerName(OFFICE_PROVIDER)}</span>
-    </div>
     <fieldset>
-      <legend>프로젝트 대화</legend>
-      {ENGINES.filter(engine => allowsDirect(engine.id)).map(engine => {
-        const installed = agents[engine.id]?.installed;
-        const usable = !!installed || !inTauri;
-        return <label className="engine-option" key={engine.id} data-selected={settings.provider === engine.id || undefined}>
-          <input type="radio" name="direct-engine" aria-label={engine.name} checked={settings.provider === engine.id}
-            disabled={!usable} onChange={() => {
-              if (!allowsDirect(engine.id)) return;
-              try { setSettings({ provider: engine.id }); setNotice(engine.name + '를 프로젝트 대화에 사용해요.'); }
+      <legend>메인 대화</legend>
+      <div className="engine-set-note">{settings.officeProvider
+        ? '새 요청부터 적용돼요. 진행 중이거나 다시 여는 작업은 원래 실행기를 유지해요.'
+        : 'Claude 없이도 시작할 수 있어요. 새 요청에 쓸 실행기를 골라 주세요.'}</div>
+      {ENGINES.filter(engine => allowsOffice(engine.id)).map(engine => {
+        const id = engine.id;
+        const installed = agents[id]?.office_installed;
+        return <label className="engine-option" key={id} data-selected={settings.officeProvider === id || undefined}>
+          <input type="radio" name="office-engine" aria-label={engine.name} checked={settings.officeProvider === id}
+            disabled={inTauri && !installed} onChange={() => {
+              if (!allowsOffice(id)) return;
+              try { setSettings({ officeProvider: id }); setNotice(engine.name + '를 메인 대화에 사용해요.'); }
               catch { setNotice('실행기 설정을 저장하지 못했어요.'); }
             }} />
-          <span>{engine.name}</span><small>{connectionLabel(engine, agents[engine.id], inTauri)}</small>
+          <span>{engine.name}</span><small>{inTauri && agents[id]?.installed && installed === false && id === "codex"
+            ? "네이티브 CLI 필요" : connectionLabel(engine, installed === undefined ? undefined : { installed }, inTauri)}</small>
         </label>;
       })}
     </fieldset>
-    <div className="engine-upcoming">
+    <label className="engine-project-choice">
+      <span><b>프로젝트 대화</b><small>프로젝트를 직접 열었을 때 사용하는 실행기</small></span>
+      <select aria-label="프로젝트 대화 실행기" value={settings.provider} onChange={e => {
+        if (!allowsDirect(e.target.value)) return;
+        try { setSettings({ provider: e.target.value }); setNotice(providerName(e.target.value) + '를 프로젝트 대화에 사용해요.'); }
+        catch { setNotice('실행기 설정을 저장하지 못했어요.'); }
+      }}>
+        {ENGINES.filter(e => allowsDirect(e.id)).map(engine => (
+          <option value={engine.id} key={engine.id} disabled={inTauri && agents[engine.id]?.installed !== true}>
+            {engine.name}{inTauri && !agents[engine.id]?.installed ? ' · 설치 필요' : ''}
+          </option>
+        ))}
+      </select>
+    </label>
+    <div className="engine-upcoming" aria-label="연결 준비 중">
       {ENGINES.filter(engine => engine.scope === 'discovery').map(engine => (
         <div className="engine-option" key={engine.id}><span>{engine.name}</span>
           <small>{connectionLabel(engine, agents[engine.id], inTauri)}</small></div>
       ))}
     </div>
-    <p className="engine-note">{notice || (inTauri ? '설치 여부만 확인해요. 로그인 상태와 사용량은 실행기에서 관리해요.' : '이 화면은 개발 미리보기예요. 실제 실행기를 호출하지 않아요.')}</p>
-    <span className="sr-only" role="status">{notice}</span>
+    <p className="engine-note" role="status">{notice || (inTauri
+      ? '설치 여부만 표시해요. 로그인과 사용량은 각 실행기에서 확인할 수 있어요.'
+      : '브라우저 미리보기에서는 실제 실행기를 호출하지 않아요.')}</p>
   </section>;
 }

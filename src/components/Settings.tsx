@@ -47,7 +47,7 @@ export function Settings({ close, theme, setTheme, initial = 'general' }: { clos
             <h5>작업</h5>
             <label className="opt">
               <input type="checkbox" checked={settings.saver} onChange={e => setSettings({ saver: e.target.checked })} />
-              <span><b>절약 모드</b><small>짧게 답하고, Claude 실행 한 번에 최대 $0.50를 사용해요.</small></span>
+              <span><b>절약 모드</b><small>추론 수준을 낮춰 사용량을 줄여요. 실행당 $0.50 한도는 Claude에만 적용돼요.</small></span>
             </label>
             <label className={`opt ${notClaude ? 'off' : ''}`}>
               <input type="checkbox" disabled={notClaude} checked={settings.team && !notClaude} onChange={e => setSettings({ team: e.target.checked })} />

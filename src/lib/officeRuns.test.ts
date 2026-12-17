@@ -48,3 +48,13 @@ describe('main conversation routes through registered project IDs', () => {
     expect(recoverOffice([t], new Set())[0].runs.map(r => r.state)).toEqual(['interrupted','interrupted','done']);
   });
 });
+
+describe('approval holds without an engine', () => {
+  it('persists no-engine review but rejects null engines on executable and recoverable tasks', () => {
+    const review = { id: 't', project: 'a', title: '정리', request: '배포 확인', at: 'date', provider: null, reviewOnly: true };
+    const turn = { id: 'turn', text: '확인', at: 'date', runs: [{ ...review, state: 'review' }] };
+    expect(canReadOffice([turn])).toBe(true);
+    expect(canReadOffice([{ ...turn, runs: [{ ...review, state: 'queued' }] }])).toBe(false);
+    expect(canReadOffice([{ ...turn, runs: [{ ...review, state: 'review', session: 'session' }] }])).toBe(false);
+  });
+});

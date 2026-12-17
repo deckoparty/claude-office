@@ -3,6 +3,8 @@ import type { OfficeData, Project } from '../types';
 import type { ChatRequest } from './bridge';
 import { createOffice } from './officeController';
 import { DEFAULT_PROFILE } from './persona';
+import type { Settings } from './settings';
+import type { Provider } from './providers';
 
 const { runChat, officeReceipt } = vi.hoisted(() => ({ runChat: vi.fn<(req: ChatRequest) => Promise<void>>(), officeReceipt: vi.fn() }));
 vi.mock('./bridge', () => ({ inTauri: true, runChat, officeReceipt, saveAttachment: vi.fn() }));
@@ -12,7 +14,7 @@ const taskKey = () => 'office_b886f149-23ca-45cf-a2ac-1c37e345b66e';
 let save: ReturnType<typeof vi.fn<() => Promise<void>>>;
 function setup(projects = [target('t', '트윌룸'), target('d', '덱코'), target('l', '덱코랜드')]) {
   const data = { version: 3, projects, sections: [], today: [], usage: { runs: 0, costUsd: 0, inputTokens: 0, outputTokens: 0, cacheTokens: 0 } } as OfficeData;
-  const state = { data, ready: true, running: [] as string[], settings: { provider: 'claude' as const, saver:true, team:false, persona: DEFAULT_PROFILE }, installed: () => true };
+  const state = { data, ready: true, running: [] as string[], settings: { provider: 'claude', officeProvider: 'claude', saver:true, team:false, persona: DEFAULT_PROFILE } satisfies Settings as Settings, installed: (_id: Provider) => true };
   const persist = vi.fn<() => Promise<void>>().mockResolvedValue();
   save = persist;
   let sequence = 0;
@@ -111,5 +113,61 @@ describe('Office worker lifecycle', () => {
     await first;
     await vi.waitFor(() => expect(tasks()[0].state).toBe('done'));
     expect(tasks()).toHaveLength(1);
+  });
+});
+
+describe('main execution without a Claude installation', () => {
+  it('starts Codex directly, then resumes the same project and engine after a default change', async () => {
+    const { api, state, tasks } = setup();
+    const sid = '932ddee7-c219-4bde-9e93-fd1719404c1e';
+    state.installed = id => id === 'codex';
+    state.settings.officeProvider = 'codex';
+    runChat.mockImplementationOnce(async req => { req.onSession?.(sid); req.onText?.('첫 요청 확인'); });
+    await api.submit('트윌룸 화면 고쳐 줘.');
+    await vi.waitFor(() => expect(tasks()[0]).toMatchObject({ provider: 'codex', session: sid, state: 'done' }));
+    expect(runChat).toHaveBeenNthCalledWith(1, expect.objectContaining({ provider: 'codex', project: 'projects/t', maxBudget: 0 }));
+    runChat.mockRejectedValueOnce(new Error('잠깐 끊겼어요.'));
+    await api.submit('트윌룸 이어서 고쳐 줘.');
+    await vi.waitFor(() => expect(tasks()[1].state).toBe('error'));
+    expect(runChat).toHaveBeenNthCalledWith(2, expect.objectContaining({ provider: 'codex', resume: sid }));
+    state.settings.officeProvider = 'claude';
+    await api.resume(tasks()[1].id);
+    await vi.waitFor(() => expect(tasks()[1].state).toBe('done'));
+    expect(runChat).toHaveBeenNthCalledWith(3, expect.objectContaining({ provider: 'codex', resume: sid }));
+    await expect(api.submit('트윌룸 한 번 더 확인')).rejects.toThrow('다른 실행기로 바꾸지 않았어요.');
+    expect(runChat).toHaveBeenCalledTimes(3);
+  });
+
+  it('freezes queued work to the same engine, and never shares its thread with another project', async () => {
+    const { api, state, tasks } = setup();
+    const done = new Map<string, () => void>();
+    const session = '932ddee7-c219-4bde-9e93-fd1719404c1e';
+    state.settings.officeProvider = 'codex';
+    runChat.mockImplementation(req => new Promise<void>(resolve => {
+      req.onSession?.(session);
+      done.set(req.project, resolve);
+    }));
+    await api.submit('트윌룸 정리. 덱코 편집. 덱코랜드 확인.');
+    expect(tasks().map(r => [r.provider, r.state])).toEqual([['codex', 'running'], ['codex', 'running'], ['codex', 'queued']]);
+    state.settings.officeProvider = 'claude';
+    await vi.waitFor(() => expect(runChat).toHaveBeenCalledTimes(2));
+    done.get('projects/t')!();
+    await vi.waitFor(() => expect(runChat).toHaveBeenCalledTimes(3));
+    const req = runChat.mock.calls[2][0];
+    expect([req.provider, req.project, req.resume]).toEqual(['codex', 'projects/l', undefined]);
+    done.get('projects/d')!();
+    done.get('projects/l')!();
+    await vi.waitFor(() => expect(tasks().every(r => r.state === 'done')).toBe(true));
+  });
+
+  it('has no default or fallback, and still handles local status and approval holds', async () => {
+    const { api, state, data, tasks } = setup();
+    state.settings.officeProvider = null;
+    await expect(api.submit('덱코 문서 수정')).rejects.toThrow('실행기를 먼저 골라');
+    await api.submit('덱코 배포 요청');
+    expect(tasks()[0]).toMatchObject({ provider: null, state: 'review' });
+    await api.submit('현재 작업 현황');
+    expect(data.office?.at(-1)?.summary).toBe('덱코 · 실행 전 검토');
+    expect(runChat).not.toHaveBeenCalled();
   });
 });

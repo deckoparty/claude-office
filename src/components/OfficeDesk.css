@@ -181,3 +181,7 @@
 .office-engine-control { display: inline-flex; align-items: center; gap: 3px; background: none; border: 0; color: var(--dim); padding: 2px; min-height: 32px; }
 .office-engine-control svg { width: 12px; height: 12px; transform: rotate(90deg); }
 @media (pointer: coarse) { .office-engine-control { min-height: 44px; } }
+.office-engine-missing, .office-used-engine { font-size: 11px; color: var(--dim); }
+.office-engine-missing { color: var(--err); }
+.office-used-engine { display: inline-block; border-radius: 5px; background: var(--user); padding: 2px 6px; }
+@media (max-width: 420px) { .office-engine-missing { display: none; } }

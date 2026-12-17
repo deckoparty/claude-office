@@ -1,5 +1,5 @@
 import type { OfficeData, RateLimit } from '../types';
-import type { EngineId, Provider } from './providers';
+import { providerName, type EngineId, type Provider } from './providers';
 import { handleCodex, handleGemini } from './agents';
 import { describeTool, type ToolUse } from './tools';
 
@@ -49,6 +49,7 @@ export interface FileEntry {
 }
 export interface AgentStatus {
   installed: boolean;
+  office_installed?: boolean;
   version: string;
 }
 
@@ -227,13 +228,13 @@ async function watchOffice(req: ChatRequest, start?: Promise<number>): Promise<v
         sendCancel = true;
       }
       for (const [, line] of feed.lines) {
-        if (handleLine(line, req)) failure = 'Claude가 요청을 완료하지 못했어요. 연결 상태나 사용량을 확인해 주세요.';
+        if (handleLine(line, req)) failure = providerName(req.provider) + ' 실행을 완료하지 못했어요. 로그인과 사용량을 확인해 주세요.';
       }
       if (feed.cursor !== after || feed.dropped) req.office?.onCursor(feed.cursor, feed.dropped);
       after = feed.cursor;
       if (feed.finished) {
         if (req.signal?.aborted) throw new Error('사용자가 작업을 중지했습니다.');
-        if (failure || feed.error) throw new Error(failure ?? feed.error!);
+        if (failure || feed.error) throw new Error(feed.error ?? failure!);
         return;
       }
     }

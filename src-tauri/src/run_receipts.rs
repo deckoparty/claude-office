@@ -38,10 +38,12 @@ impl Receipt {
 
     pub(super) fn push(&mut self, line: String) {
         self.cursor += 1;
-        if line.contains("\"result\"") && line.contains("\"is_error\"") {
+        if line.contains("\"turn.failed\"") || line.contains("\"result\"") && line.contains("\"is_error\"") {
             if let Ok(event) = serde_json::from_str::<serde_json::Value>(&line) {
                 if event["type"] == "result" && event["is_error"].as_bool() == Some(true) {
-                    self.error = Some("Claude가 요청을 완료하지 못했어요. 연결 상태나 사용량을 확인해 주세요.".into());
+                    self.error = Some("Claude 실행을 완료하지 못했어요. 로그인과 사용량을 확인해 주세요.".into());
+                } else if event["type"] == "turn.failed" {
+                    self.error = Some("Codex 실행을 완료하지 못했어요. 로그인과 사용량을 확인해 주세요.".into());
                 }
             }
         }

@@ -4,7 +4,7 @@ import { lastOfficeScope, officePlan, officeStatus } from '../lib/officeRuns';
 import type { Project } from '../types';
 import { useStore } from '../store';
 import { inTauri } from '../lib/bridge';
-import { OFFICE_PROVIDER, providerName } from '../lib/providers';
+import { providerName } from '../lib/providers';
 import { Answer } from './Answer';
 import { Composer, type Attachment } from './Composer';
 import { Popover } from './Popover';
@@ -30,6 +30,9 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
   const turns = useStore(s => s.data.office ?? withoutTurns);
   const projects = useStore(s => s.data.projects);
   const profile = useStore(s => s.settings.persona);
+  const engine = useStore(s => s.settings.officeProvider);
+  const installed = useStore(s => engine ? s.agents[engine]?.office_installed : undefined);
+  const engineLabel = engine ? providerName(engine) : '실행기 선택';
   const { submitOffice, resumeOffice, stopOffice, retrySave, saveError } = useStore();
   const [text, setText] = useState('');
   const [scope, setScope] = useState<string | null>();
@@ -154,8 +157,10 @@ export function OfficeDesk({ hidden, overlay, onLibrary, onNew, onPersona, onEng
     {saveError && <div className="office-notice" role="alert"><span>기록을 저장하지 못했어요.</span><button onClick={() => void retrySave()}>저장 다시 시도</button></div>}
     {error && <div className="office-notice" role="alert"><span>{error}</span>
       <button type="button" className="iconbtn" aria-label="알림 닫기" onClick={() => setError('')}><CloseIcon /></button></div>}
-    <Composer fieldRef={field} value={text} onChange={s => { setText(s); if (error) setError(''); }} provider={inTauri ? providerName(OFFICE_PROVIDER) : '브라우저 미리보기'}
-      providerControl={<button className="office-engine-control" type="button" aria-label="실행기 설정" onClick={onEngines}>{inTauri ? providerName(OFFICE_PROVIDER) : '브라우저 미리보기'}<ChevronIcon /></button>}
+    <Composer fieldRef={field} value={text} onChange={s => { setText(s); if (error) setError(''); }} provider={engineLabel}
+      providerControl={<button className="office-engine-control" type="button"
+        aria-label={engine ? `실행기 설정 · ${engineLabel}` : '실행기 선택'} title={!inTauri ? '이 화면은 브라우저 미리보기예요' : undefined}
+        onClick={onEngines}>{engineLabel}{engine && inTauri && installed === false && <span className="office-engine-missing">설치 필요</span>}<ChevronIcon /></button>}
       active={false} sending={sending} pendingWork={busy} attachments={files} onFiles={add} onRemove={id => setFiles(prev => prev.filter(f => f.id !== id))}
       onSend={() => void submit()} onStop={() => {}} placeholder={empty ? '어떤 작업을 맡길까요? 여러 프로젝트를 한 번에 적어도 돼요.' : '새 일을 맡기거나, 진행 중인 작업에 대해 물어보세요'}
       scopeControl={<button type="button" className="office-scope" aria-label={chosen ? `대상 프로젝트: ${chosen}` : '대상 프로젝트 선택'}
@@ -288,7 +293,7 @@ function OfficeTask({ run, picked, canPreview, onPreview, onStop, onResume, onPr
           <button onClick={() => onStop(run.id)}>요청 취소</button>
           {canPreview && <button className="office-primary" onClick={() => onPrepare(run)}>로컬 점검 요청 작성</button>}</div>
       </div> : <>
-        {detail === true && <p className="office-run-original">{run.request}</p>}
+        {detail === true && <><p className="office-run-original">{run.request}</p>{run.provider && <span className="office-used-engine">{providerName(run.provider)}</span>}</>}
         {!!run.note && <p className="office-run-note" role={run.state === 'error' ? 'alert' : undefined}>{run.note}</p>}
         {run.answer && (detail === true || run.state === 'done') && <Answer text={run.answer} openInOffice={false} />}
         {run.answer && detail !== true && run.state !== 'done' && <button className="office-partial" onClick={() => setDetail(true)}>저장된 답변 보기</button>}

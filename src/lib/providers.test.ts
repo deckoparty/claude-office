@@ -4,10 +4,11 @@ import { allowsDirect, allowsOffice, connectionLabel, engineFor } from './provid
 describe('execution scopes stay separate from engine discovery', () => {
   it('allows existing engines only in documented scopes', () => {
     expect(allowsOffice('claude')).toBe(true);
-    for (const engine of ['codex', 'gemini']) {
-      expect(allowsDirect(engine)).toBe(true);
-      expect(allowsOffice(engine)).toBe(false);
-    }
+    expect(allowsOffice('codex')).toBe(true);
+    expect(allowsDirect('codex')).toBe(true);
+    expect(allowsDirect('gemini')).toBe(true);
+    expect(allowsOffice('gemini')).toBe(false);
+    expect(allowsOffice(null)).toBe(false);
     for (const engine of ['pi', 'copilot', 'cursor', 'claude --unsafe', '__proto__']) {
       expect(allowsDirect(engine)).toBe(false);
       expect(allowsOffice(engine)).toBe(false);

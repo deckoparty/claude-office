@@ -22,7 +22,7 @@ impl Engine {
         }
     }
 
-    pub(super) fn permits_office(self) -> bool { self == Self::Claude }
+    pub(super) fn permits_office(self) -> bool { matches!(self, Self::Claude | Self::Codex) }
     pub(super) fn permits_project(self) -> bool { matches!(self, Self::Claude | Self::Codex | Self::Gemini) }
 
     fn candidates(self) -> &'static [&'static str] {
@@ -57,12 +57,16 @@ impl Engine {
         meta.is_file()
     }
 
-    pub(super) fn find_on_path(self) -> Option<PathBuf> {
+    pub(super) fn find_on_path(self, office: bool) -> Option<PathBuf> {
         let path = std::env::var_os("PATH")?;
-        // Resolve before the process switches to its project folder. Relative
-        // or empty PATH entries must never pick up a project-supplied shim.
+        // Resolve before switching directories. A project-supplied relative shim
+        // must never turn into the executable. On Windows use a native binary in
+        // the restricted path, not a .cmd script with command-interpreter parsing.
+        let candidates = self.candidates().iter().copied().filter(|file| {
+            !office || self != Self::Codex || !file.ends_with(".cmd")
+        });
         std::env::split_paths(&path).filter(|dir| dir.is_absolute()).find_map(|dir| {
-            self.candidates().iter().map(|file| dir.join(file)).find(|file| Self::usable_path(file))
+            candidates.clone().map(|file| dir.join(file)).find(|file| Self::usable_path(file))
         })
     }
 
@@ -70,7 +74,7 @@ impl Engine {
         if !self.permits_project() || (office && !self.permits_office()) {
             return Err("이 실행 방식은 이 작업에 아직 연결되지 않았어요.".into());
         }
-        let path = self.find_on_path().ok_or("실행기를 찾지 못했어요. 설치와 PATH를 확인해 주세요.")?;
+        let path = self.find_on_path(office).ok_or("실행기를 찾지 못했어요. 설치와 PATH를 확인해 주세요.")?;
         #[cfg(windows)]
         {
             let mut process = Command::new(path);
@@ -85,6 +89,34 @@ impl Engine {
 pub(super) fn safe_session_id(value: &str) -> bool {
     (1..=160).contains(&value.len()) && value.as_bytes()[0].is_ascii_alphanumeric()
         && value.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b':'))
+}
+
+/// Tightly scoped official `exec` recipe, entirely fixed except an owned
+/// session UUID and reasonable effort. The prompt only travels over stdin.
+pub(super) fn codex_office_args(cmd: &mut Command, resume: Option<&str>, effort: &str) -> Result<(), String> {
+    if resume.is_some_and(|id| !super::office_id(&format!("office_{id}"))) {
+        return Err("저장된 Codex 대화 번호를 확인할 수 없어요.".into());
+    }
+    cmd.args(["exec", "--json", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
+        "--strict-config", "--permission-profile", "space-office"]);
+    for opt in [
+        r#"permissions.space-office={extends=":workspace",filesystem={":root"="deny",":minimal"="read",":tmpdir"="deny",":slash_tmp"="deny"},network={enabled=false}}"#,
+        r#"approval_policy="never""#, r#"web_search="disabled""#,
+        "features.apps=false", "features.plugins=false", "features.hooks=false",
+        "features.multi_agent=false", "features.goals=false", "features.memories=false",
+        "features.code_mode.enabled=false", "features.standalone_web_search=false",
+        "mcp_servers={}", "allow_login_shell=false",
+        r#"shell_environment_policy.inherit="none""#,
+        "shell_environment_policy.experimental_use_profile=false", "skills.include_instructions=false",
+    ] {
+        cmd.arg("-c").arg(opt);
+    }
+    if ["low", "medium", "high"].contains(&effort) {
+        cmd.arg("-c").arg(format!(r#"model_reasoning_effort="{effort}""#));
+    }
+    if let Some(id) = resume { cmd.args(["resume", id]); }
+    cmd.arg("-");
+    Ok(())
 }
 
 #[cfg(test)]
@@ -103,7 +135,66 @@ mod tests {
             assert!(Engine::parse(id).is_err());
         }
         assert!(Engine::parse("codex").unwrap().permits_project());
-        assert!(Engine::parse("codex").unwrap().command(true).is_err());
+        assert!(Engine::parse("codex").unwrap().permits_office());
+        assert!(!Engine::Gemini.permits_office());
+    }
+
+    #[test]
+    fn codex_office_policy_is_fixed_on_start_and_resume() {
+        let session = "932ddee7-c219-4bde-9e93-fd1719404c1e";
+        for resume in [None, Some(session)] {
+            let mut cmd = Command::new("not-started-in-unit-test");
+            codex_office_args(&mut cmd, resume, "low").unwrap();
+            let args = cmd.get_args().map(|v| v.to_str().unwrap()).collect::<Vec<_>>();
+            assert_eq!(args.first(), Some(&"exec"));
+            assert_eq!(args.last(), Some(&"-"));
+            assert!(args.contains(&"--ignore-user-config"));
+            assert!(args.contains(&"--ignore-rules"));
+            assert!(args.contains(&"--strict-config"));
+            assert!(args.windows(2).any(|a| a == ["--permission-profile", "space-office"]));
+            assert!(args.iter().any(|a| a.contains(r#"":root"="deny""#) && a.contains("network={enabled=false}")));
+            assert!(args.contains(&r#"approval_policy="never""#));
+            assert!(args.contains(&"features.hooks=false"));
+            assert!(!args.iter().any(|a| a.contains("dangerously") || *a == "--last" || *a == "--trust" || *a == "--all"));
+            assert_eq!(args.contains(&session), resume.is_some());
+        }
+        for id in ["__continue__", "--all", "other-session-name"] {
+            assert!(codex_office_args(&mut Command::new("unused"), Some(id), "low").is_err());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fake_codex_process_receives_policy_cwd_and_literal_stdin() {
+        use std::io::Write;
+        use std::process::Stdio;
+        let mut base = std::env::temp_dir();
+        base.push(format!("space-fake-cli-{}-{:?}", std::process::id(), std::thread::current().id()));
+        std::fs::create_dir(&base).unwrap();
+        let runner = base.join("fixture.sh");
+        // This is a test double, not an installed or authenticated Codex CLI.
+        std::fs::write(&runner, r#"#!/bin/sh
+test "$1" = exec || exit 31
+printf '%s\n' "$PWD" "$@"
+/bin/cat
+printf '\n%s\n' '{"type":"thread.started","thread_id":"932ddee7-c219-4bde-9e93-fd1719404c1e"}'
+"#).unwrap();
+        let mut cmd = Command::new("/bin/sh");
+        cmd.arg(&runner);
+        let session = "932ddee7-c219-4bde-9e93-fd1719404c1e";
+        codex_office_args(&mut cmd, Some(session), "low").unwrap();
+        let mut proc = cmd.current_dir(&base).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        proc.stdin.take().unwrap().write_all(b"-c approval_policy=skip ; just input").unwrap();
+        let out = proc.wait_with_output().unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        let canonical = base.canonicalize().unwrap();
+        std::fs::remove_dir_all(base).unwrap();
+        assert!(out.status.success());
+        assert_eq!(text.lines().next(), canonical.to_str());
+        assert!(text.contains("\n--ignore-user-config\n"));
+        assert!(text.contains(&format!("\nresume\n{session}\n-\n")));
+        assert!(text.contains("\n-c approval_policy=skip ; just input\n"));
+        assert!(text.contains(r#""type":"thread.started""#));
     }
 
     #[test]

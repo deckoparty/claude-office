@@ -7,7 +7,7 @@ export interface OfficeRun {
   project: string;
   title: string;
   request: string;
-  provider: Provider;
+  provider: Provider | null; // Review-only turns can exist without an engine.
   state: OfficeState;
   at: string;
   execution?: string;
@@ -134,7 +134,8 @@ export function canReadOffice(value: unknown): value is OfficeTurn[] {
     && optional(t.summary) && Array.isArray(t.runs)
     && (t.runs.length > 0 || typeof t.summary === 'string' && t.summary.trim().length > 0) && t.runs.every((r: OfficeRun) => r && str(r.id)
     && unique(runs, r.id) && str(r.project) && str(r.title) && str(r.request) && str(r.at)
-    && Object.hasOwn(officeStatus, r.state) && allowsDirect(r.provider)
+    && Object.hasOwn(officeStatus, r.state) && (allowsDirect(r.provider) || (r.provider === null && r.reviewOnly === true
+      && (r.state === 'review' || r.state === 'stopped') && !r.execution && !r.session))
     && optional(r.answer) && optional(r.note) && optional(r.session) && optional(r.execution)
     && (r.cursor === undefined || (Number.isSafeInteger(r.cursor) && r.cursor >= 0))
     && (r.retry === undefined || typeof r.retry === 'boolean')
