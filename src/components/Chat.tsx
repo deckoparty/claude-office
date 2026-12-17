@@ -8,7 +8,7 @@ import { inTauri, saveAttachment } from '../lib/bridge';
 import { ChevronIcon, CloseIcon, HistoryIcon, PlusIcon, ScreenIcon, TrashIcon } from './Icons';
 import { Composer, type Attachment } from './Composer';
 import { ConversationAnswer, ConversationLatest, ConversationPresence, ConversationScope, ConversationUser, atNewest, draftPrompt, welcomePrompt } from './ConversationParts';
-import { getConversationPosition, rememberConversationPosition } from './conversationScroll';
+import { getConversationPosition, rememberConversationPosition, syncConversationFade } from './conversationScroll';
 import { Confirm } from './Confirm';
 import { DesignCard } from './DesignReview';
 import { readDesignComparison, type DesignTarget } from '../lib/designComparison';
@@ -111,6 +111,7 @@ function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef,
     setAway(false);
     const el = viewport.current!;
     el.scrollTop = el.scrollHeight;
+    syncConversationFade(el);
   };
   const lastUser = project.messages.findLast(m => m.role === 'user');
   useLayoutEffect(() => {
@@ -119,6 +120,7 @@ function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef,
     following.current = prior?.follow ?? true;
     setAway(!following.current);
     viewport.current.scrollTop = following.current ? viewport.current.scrollHeight : prior?.top ?? 0;
+    syncConversationFade(viewport.current);
     lastUserSeen.current = lastUser?.id;
   }, [id, hidden]);
   useLayoutEffect(() => {
@@ -130,6 +132,7 @@ function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef,
     const el = viewport.current!;
     const observer = new ResizeObserver(() => {
       if (following.current && el.clientHeight) el.scrollTop = el.scrollHeight;
+      if (el.clientHeight) syncConversationFade(el);
     });
     observer.observe(el);
     observer.observe(el.firstElementChild!);
@@ -225,9 +228,10 @@ function Conversation({ project, hidden, stageOpen, focusOnOpen, stageToggleRef,
       <ConversationPresence profile={settings.persona} mood={active ? 'working' : interruption ? 'attention' : 'rest'}
         hero={hero} status={active ? '작업 중' : interruption ? '확인할 일 있음' : undefined} settings={onPersona} />
       {empty && <h2 className="direct-welcome-title">{welcomePrompt}</h2>}
-      <div id="transcript" className="msgs" hidden={empty} ref={viewport} role="log" aria-label="대화 기록" aria-live="polite" aria-relevant="additions"
+      <div id="transcript" className="msgs conversation-reading" hidden={empty} ref={viewport} role="log" aria-label="대화 기록" aria-live="polite" aria-relevant="additions"
         onScroll={({ currentTarget: el }) => {
           if (!el.clientHeight) return;
+          syncConversationFade(el);
           following.current = atNewest(el);
           rememberConversationPosition(id, el.scrollTop, following.current);
           setAway(!following.current);

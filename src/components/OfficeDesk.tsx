@@ -10,6 +10,7 @@ import { inTauri } from '../lib/bridge';
 import { providerName } from '../lib/providers';
 import { EnginePicker } from './EngineSettings';
 import { ConversationAnswer, ConversationLatest, ConversationPresence, ConversationUser, atNewest, draftPrompt, welcomePrompt } from './ConversationParts';
+import { syncConversationFade } from './conversationScroll';
 import { Composer, type Attachment } from './Composer';
 import { Popover } from './Popover';
 import { NewDropMark } from './NewDropAction';
@@ -129,7 +130,7 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
   useLayoutEffect(() => {
     if (!userFollowing || !scroll.current || !content.current || hidden || (stageVisible && (small || (comparing ? designView?.full : expanded)))) return;
     const el = scroll.current;
-    const follow = () => el.scrollTo({ top: el.scrollHeight });
+    const follow = () => { el.scrollTo({ top: el.scrollHeight }); syncConversationFade(el); };
     follow();
     const ro = new ResizeObserver(follow);
     ro.observe(content.current);
@@ -297,9 +298,9 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
         </section>}
       </div> : <>
         {presence}
-        <div ref={scroll} className="office-scroll" onScroll={e => {
+        <div ref={scroll} className="office-scroll conversation-reading" onScroll={e => {
           const el = e.currentTarget;
-          if (el.clientHeight) setUserFollowing(atNewest(el));
+          if (el.clientHeight) { syncConversationFade(el); setUserFollowing(atNewest(el)); }
         }}>
           <div ref={content} className="office-messages" role="log" aria-label="대화 기록" aria-live="polite" aria-relevant="additions">
             {turns.map(turn => <article key={turn.id} className="office-turn">
@@ -316,7 +317,8 @@ export function OfficeDesk({ hidden, overlay, navigatorPinned, onDrops, onNew, o
           </div>
         </div>
         {!userFollowing && <ConversationLatest onClick={() => {
-          if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; setUserFollowing(true);
+          if (scroll.current) { scroll.current.scrollTop = scroll.current.scrollHeight; syncConversationFade(scroll.current); }
+          setUserFollowing(true);
         }} />}
         {draft}
       </>}

@@ -7,6 +7,7 @@ import { publicDesignText } from '../lib/designComparison';
 import { ChevronIcon, ClipIcon } from './Icons';
 import { PersonalAgent } from './PersonalAgent';
 import { ProjectMark } from './ProjectMark';
+import './ConversationParts.css';
 
 export const welcomePrompt = '무엇을 맡길까요?';
 export const draftPrompt = (empty: boolean) => empty ? '할 일이나 궁금한 걸 적어 보세요.' : '이어서 말하거나 새 일을 맡겨 보세요';

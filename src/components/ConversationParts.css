@@ -1,0 +1,22 @@
+/* Nonempty conversations share their presence and reading measures. The
+   first-run greeting deliberately gets the larger mascot. */
+.office-thread {
+  --conversation-measure: 704px;
+  --conversation-presence-height: 39px;
+}
+@media (min-width: 1200px) {
+  .office-desk:not(.with-stage) .office-thread, .app.chat-expanded .direct-chat { --conversation-measure: 800px; }
+}
+@media (max-width: 430px), (pointer: coarse) {
+  .office-thread { --conversation-presence-height: 44px; }
+}
+
+/* The app surface shows through a small alpha fade. It neither covers the
+   fixed Toru mascot nor invents a tinted layer over the composer. */
+.conversation-reading[data-scrolled]:not(:has(:focus-visible)) {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #0008 calc(var(--conversation-edge, 34px) * .47), #000 var(--conversation-edge, 34px));
+  mask-image: linear-gradient(to bottom, transparent, #0008 calc(var(--conversation-edge, 34px) * .47), #000 var(--conversation-edge, 34px));
+}
+@media (forced-colors: active) {
+  .conversation-reading[data-scrolled] { -webkit-mask-image: none; mask-image: none; }
+}

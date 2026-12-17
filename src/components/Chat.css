@@ -126,7 +126,7 @@
 .app.drop-stage-only { grid-template-columns: minmax(0,1fr); }
 .app > .direct-chat[hidden], .direct-chat .msgs[hidden] { display: none !important; }
 .direct-chat { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); }
-.direct-chat-head { display: flex; justify-content: flex-end; align-items: center; gap: 4px; min-height: 42px; padding: 2px 17px; border: 0; }
+.direct-chat-head { display: flex; justify-content: flex-end; align-items: center; gap: 4px; min-height: var(--conversation-presence-height); padding: 0 17px; border: 0; }
 .direct-chat-head .panetools { display: inline-flex; }
 .direct-chat-head .panetools button { color: var(--dim); }
 .direct-chat .direct-conversation { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }
@@ -136,7 +136,7 @@
 .direct-chat .direct-welcome-title { text-align: center; margin: 0 0 17px; color: var(--text);
   font-size: clamp(27px, 3.4vw, 35px); font-weight: 660; line-height: 1.19; letter-spacing: -.045em; }
 .direct-chat .msgs { overflow: auto; min-height: 0; }
-.direct-chat .thread { width: min(100%, 704px); max-width: none; gap: 13px; padding: 9px 24px 22px; }
+.direct-chat .thread { width: min(100%, var(--conversation-measure)); max-width: none; gap: 13px; padding: 5px 24px 22px; }
 .direct-chat > .direct-conversation .office-compose { width: 100%; }
 .app .direct-chat .office-compose .composer { margin: 0; }
 .direct-chat:not(.direct-welcome) .direct-welcome-title { font-size: 22px; margin-bottom: 12px; }
@@ -144,9 +144,9 @@
 .direct-chat .office-jump { margin-block-end: 5px; }
 .drop-stage-navigation { display: flex; justify-content: space-between; padding: 0 9px; }
 @media (min-width: 760px) {
-  .app.chat-expanded .direct-chat .thread { width: min(100%, 704px); padding-inline: 24px; }
+  .app.chat-expanded .direct-chat .thread { width: min(100%, var(--conversation-measure)); padding-inline: 24px; }
 }
-.app.chat-expanded .direct-chat .direct-chat-head { position: absolute; z-index: 2; top: 3px; right: max(6px, calc((100% - 704px) / 2 + 7px)); }
+.app.chat-expanded .direct-chat .direct-chat-head { position: absolute; z-index: 2; top: 0; right: max(6px, calc((100% - var(--conversation-measure)) / 2 + 7px)); }
 @media (max-width: 855px) {
   .direct-chat.direct-welcome .direct-conversation { width: min(690px, calc(100% - 36px)); }
   .direct-chat .thread { padding-inline: 17px; }
