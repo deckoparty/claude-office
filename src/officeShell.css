@@ -88,7 +88,10 @@
 .tb-settings svg { width: 17px; height: 17px; }
 @media (width < 460px) {
   .tb-settings { min-width: 40px; justify-content: center; }
-  .titlebar:has(.tb-title .editable) .tb-settings span { display: none; }
+  .titlebar:has(.tb-title .editable, .wincontrols) .tb-settings span { display: none; }
+  .titlebar:has(.wincontrols) .tb-right { gap: 2px; }
+  .titlebar:has(.wincontrols) .wincontrols { margin-left: 1px; }
+  .titlebar:has(.wincontrols) .wincontrols button { width: 34px; }
 }
 
 /* Layered only where a panel sits in front of another surface. The opaque base

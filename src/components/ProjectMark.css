@@ -2,6 +2,11 @@
   display: block;
   flex: none;
   color: var(--stamp-ink);
+  --stamp-face: var(--stamp-paper);
+  --stamp-rim: var(--stamp-edge);
+  --stamp-glint: #fffc;
+  transform-origin: 50% 58%;
+  transition: transform 180ms cubic-bezier(.2,.65,.25,1);
   --stamp-ink: #476076;
   --stamp-paper: #e9eef2;
   --stamp-edge: #d7e1e8;
@@ -21,10 +26,37 @@
 :root[data-theme=dark] .office-project-mark[data-tone=lilac] { --stamp-ink: #c3b1e4; --stamp-paper: #352e45; --stamp-edge: #473d58; }
 :root[data-theme=dark] .office-project-mark[data-tone=fern] { --stamp-ink: #b4c994; --stamp-paper: #303c2a; --stamp-edge: #3f4c34; }
 :root[data-theme=dark] .office-project-mark[data-tone=clay] { --stamp-ink: #e0ad95; --stamp-paper: #3e2e27; --stamp-edge: #503e35; }
+@supports (color: color-mix(in srgb, black, white)) {
+  .office-project-mark {
+    --stamp-face: color-mix(in srgb, var(--stamp-paper), white 46%);
+    --stamp-rim: color-mix(in srgb, var(--stamp-edge), var(--stamp-ink) 26%);
+  }
+  :root[data-theme=dark] .office-project-mark {
+    --stamp-face: color-mix(in srgb, var(--stamp-paper), var(--stamp-ink) 18%);
+    --stamp-rim: color-mix(in srgb, var(--stamp-edge), var(--stamp-ink) 29%);
+    --stamp-glint: color-mix(in srgb, var(--stamp-ink), transparent 50%);
+  }
+}
+.office-project-mark [data-drop-shine] {
+  opacity: .66;
+  transition: opacity 170ms ease-out;
+}
+.office-project-mark[data-small] [data-drop-shine] { opacity: .44; }
+:where(button, a):is(:focus-visible, [aria-current=true], [aria-pressed=true]) .office-project-mark [data-drop-shine] { opacity: .95; }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :where(button, a):hover .office-project-mark { transform: translateY(-1px) rotate(-4deg); }
+  :where(button, a):hover .office-project-mark [data-drop-shine] { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, a):active .office-project-mark { transform: translateY(.5px) scale(.93); }
+}
+@media (prefers-reduced-motion: reduce) { .office-project-mark, .office-project-mark [data-drop-shine] { transition: none; } }
 @media (forced-colors: active) {
   :root:is([data-theme=light], [data-theme=dark]) .office-project-mark[data-tone] {
     color: ButtonText;
     --stamp-paper: ButtonFace;
-    --stamp-edge: ButtonText;
+    --stamp-rim: ButtonText;
   }
+  .office-project-mark [data-drop-frame] { fill: ButtonFace; stroke: ButtonText; }
+  .office-project-mark [data-drop-shine] { display: none; }
 }

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { spaceIdentityFor, type SpaceIdentitySource, type SpaceMotif } from '../lib/spaceIdentity';
 import './ProjectMark.css';
 
@@ -22,15 +22,26 @@ const drawings: Record<SpaceMotif, ReactNode> = {
   capsule: <><rect x="6.2" y="8.3" width="11.6" height="7.4" rx="3.7" transform="rotate(-38 12 12)" /><path d="m10 10 4 4" /></>,
 };
 
+const DROP = 'M11.55 1.45c.23-.28.67-.28.9 0 2.78 3.36 9.75 7.63 9.75 13.18 0 5.3-4.29 8.1-10.2 8.1s-10.2-2.8-10.2-8.1c0-5.55 6.97-9.82 9.75-13.18Z';
+
 export function ProjectMark({ space, size = 23 }: { space: SpaceIdentitySource; size?: number }) {
   const { motif, tone } = spaceIdentityFor(space);
+  const volume = useId() + '-drop';
   return <svg className="office-project-mark" width={size} height={size} viewBox="0 0 24 24"
-    aria-hidden="true" focusable="false" data-tone={tone} data-motif={motif}>
-    <path data-drop-frame=""
-      d="M12 1.3C9.4 5 2.8 9.5 2.8 14.7c0 5 3.7 8.05 9.2 8.05s9.2-3.05 9.2-8.05C21.2 9.5 14.6 5 12 1.3Z"
-      fill="var(--stamp-paper)" stroke="var(--stamp-edge)" strokeWidth=".95" strokeLinejoin="round" />
-    <g transform="translate(3.65 5.2) scale(.695)" fill="none" stroke="currentColor" strokeWidth="1.95"
-      strokeLinecap="round" strokeLinejoin="round">
+    aria-hidden="true" focusable="false" data-tone={tone} data-motif={motif} data-small={size < 20 || undefined}>
+    <defs>
+      <radialGradient id={volume} cx="36%" cy="30%" r="80%">
+        <stop offset="0" stopColor="var(--stamp-face)" />
+        <stop offset=".58" stopColor="var(--stamp-paper)" />
+        <stop offset="1" stopColor="var(--stamp-rim)" />
+      </radialGradient>
+    </defs>
+    <path data-drop-frame="" d={DROP} fill={`url(#${volume}) var(--stamp-paper)`}
+      stroke="var(--stamp-rim)" strokeWidth=".75" strokeLinejoin="round" />
+    <path data-drop-shine="" d="M5.8 9.75c.92-1.17 2.4-2.45 3.8-3.33" fill="none"
+      stroke="var(--stamp-glint)" strokeLinecap="round" strokeWidth="1.26" />
+    <g transform="translate(3.52 5.2) scale(.706)" fill="none" stroke="currentColor" strokeWidth="1.95"
+      strokeLinecap="round" strokeLinejoin="round" data-drop-motif="">
       {drawings[motif]}
     </g>
   </svg>;
