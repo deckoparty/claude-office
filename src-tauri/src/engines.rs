@@ -57,17 +57,39 @@ impl Engine {
         meta.is_file()
     }
 
+    #[cfg(windows)]
+    fn installed_codex_npm_binary() -> Option<PathBuf> {
+        let roaming = PathBuf::from(std::env::var_os("APPDATA")?);
+        if !roaming.is_absolute() { return None; }
+        let (package, target) = match std::env::consts::ARCH {
+            "x86_64" => ("codex-win32-x64", "x86_64-pc-windows-msvc"),
+            "aarch64" => ("codex-win32-arm64", "aarch64-pc-windows-msvc"),
+            _ => return None,
+        };
+        // npm usually exposes only codex.cmd on PATH. Resolve its official
+        // native executable without calling a shim or changing the user's PATH.
+        let binary = roaming.join("npm").join("node_modules").join("@openai")
+            .join("codex").join("node_modules").join("@openai").join(package)
+            .join("vendor").join(target).join("bin").join("codex.exe");
+        Self::usable_path(&binary).then_some(binary)
+    }
+
     pub(super) fn find_on_path(self, office: bool) -> Option<PathBuf> {
-        let path = std::env::var_os("PATH")?;
+        let path = std::env::var_os("PATH").unwrap_or_default();
         // Resolve before switching directories. A project-supplied relative shim
         // must never turn into the executable. On Windows use a native binary in
         // the restricted path, not a .cmd script with command-interpreter parsing.
         let candidates = self.candidates().iter().copied().filter(|file| {
             !office || self != Self::Codex || !file.ends_with(".cmd")
         });
-        std::env::split_paths(&path).filter(|dir| dir.is_absolute()).find_map(|dir| {
+        let executable = std::env::split_paths(&path).filter(|dir| dir.is_absolute()).find_map(|dir| {
             candidates.clone().map(|file| dir.join(file)).find(|file| Self::usable_path(file))
-        })
+        });
+        #[cfg(windows)]
+        if executable.is_none() && self == Self::Codex && office {
+            return Self::installed_codex_npm_binary();
+        }
+        executable
     }
 
     pub(super) fn command(self, office: bool) -> Result<Command, String> {
@@ -97,8 +119,12 @@ pub(super) fn codex_office_args(cmd: &mut Command, resume: Option<&str>, effort:
     if resume.is_some_and(|id| !super::office_id(&format!("office_{id}"))) {
         return Err("저장된 Codex 대화 번호를 확인할 수 없어요.".into());
     }
+    // Codex 0.178 selects the named profile for `exec` through a session
+    // config override. Keep strict validation and preserve the profile itself.
     cmd.args(["exec", "--json", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
-        "--strict-config", "--permission-profile", if conversation { "space-talk" } else { "space-office" }]);
+        "--strict-config", "-c", if conversation { r#"default_permissions="space-talk""# } else { r#"default_permissions="space-office""# }]);
+    #[cfg(windows)]
+    cmd.args(["-c", r#"windows.sandbox="mxc""#]);
     if conversation {
         cmd.args(["-c", r#"permissions.space-talk={filesystem={":root"="deny",":minimal"="read"},network={enabled=false}}"#,
             "-c", "features.shell_tool=false", "-c", "features.request_permissions_tool=false"]);
@@ -156,7 +182,10 @@ mod tests {
             assert!(args.contains(&"--ignore-user-config"));
             assert!(args.contains(&"--ignore-rules"));
             assert!(args.contains(&"--strict-config"));
-            assert!(args.windows(2).any(|a| a == ["--permission-profile", "space-office"]));
+            assert!(args.windows(2).any(|a| a == ["-c", r#"default_permissions="space-office""#]));
+            #[cfg(windows)]
+            assert!(args.windows(2).any(|a| a == ["-c", r#"windows.sandbox="mxc""#]));
+            assert!(!args.contains(&"--permission-profile"));
             assert!(args.iter().any(|a| a.contains(r#"":root"="deny""#) && a.contains("network={enabled=false}")));
             assert!(args.contains(&r#"approval_policy="never""#));
             assert!(args.contains(&"features.hooks=false"));
@@ -173,7 +202,8 @@ mod tests {
         let mut cmd = Command::new("unused");
         codex_office_args(&mut cmd, None, "low", true).unwrap();
         let args = cmd.get_args().map(|v| v.to_str().unwrap()).collect::<Vec<_>>();
-        assert!(args.contains(&"space-talk"));
+        assert!(args.windows(2).any(|a| a == ["-c", r#"default_permissions="space-talk""#]));
+        assert!(args.iter().any(|a| a.contains(r#"":root"="deny""#) && a.contains("network={enabled=false}")));
         assert!(args.contains(&"features.shell_tool=false"));
         assert!(args.contains(&"features.request_permissions_tool=false"));
         assert!(!args.iter().any(|a| a.contains(":workspace") || a.contains("writable_roots")));
